@@ -1,0 +1,8 @@
+{
+  "name": "ifr-planner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "IFR training route planner with live METAR/TAF",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
