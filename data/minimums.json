@@ -1,0 +1,514 @@
+{
+ "plates": {
+  "05891R13.PDF": {
+   "airport": "KEDC",
+   "procedure": "RNAV (GPS) RWY 13",
+   "lines": [
+    {
+     "label": "LPV DA",
+     "kind": "LPV",
+     "na": false,
+     "alt": 870,
+     "height": 250,
+     "vis_text": "3/4",
+     "vis": 0.75
+    },
+    {
+     "label": "LNAV/VNAV DA",
+     "kind": "LNAV/VNAV",
+     "na": false,
+     "alt": 1080,
+     "height": 460,
+     "vis_text": "1 3/8",
+     "vis": 1.375
+    },
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 1080,
+     "height": 460,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1140,
+     "height": 520,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "Circling NA to Rwys 16 and 34. Rwy 13 helicopter visibility reduction below 3/4 SM NA. For uncompensated Baro-VNAV systems, LNAV/VNAV NA below -16°C or above 54°C. Parenthetical values (civil HAT/HAA with visibility) e.g., LPV 300-3/4, LNAV/VNAV 500-1 3/8, LNAV 500-1, Circling 600-1.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "00502R13.PDF": {
+   "airport": "KHYI",
+   "procedure": "RNAV (GPS) RWY 13",
+   "lines": [
+    {
+     "label": "LPV DA",
+     "kind": "LPV",
+     "na": false,
+     "alt": 793,
+     "height": 200,
+     "vis_text": "3/4",
+     "vis": 0.75
+    },
+    {
+     "label": "LNAV/VNAV DA",
+     "kind": "LNAV/VNAV",
+     "na": false,
+     "alt": 946,
+     "height": 353,
+     "vis_text": "3/4",
+     "vis": 0.75
+    },
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 1120,
+     "height": 527,
+     "vis_text": "3/4",
+     "vis": 0.75
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1120,
+     "height": 525,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "Chart note: Inop table does not apply to LPV all Cats. Circling NA for Cat E southwest of Rwy 13-31. LNAV/VNAV NA below -16°C or above 54°C for uncompensated Baro-VNAV systems.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "00928IL35.PDF": {
+   "airport": "KCLL",
+   "procedure": "ILS OR LOC RWY 35",
+   "lines": [
+    {
+     "label": "S-ILS 35",
+     "kind": "ILS",
+     "na": false,
+     "alt": 511,
+     "height": 200,
+     "vis_text": "1/2",
+     "vis": 0.5
+    },
+    {
+     "label": "S-LOC 35",
+     "kind": "LOC",
+     "na": false,
+     "alt": 760,
+     "height": 449,
+     "vis_text": "1/2",
+     "vis": 0.5
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 860,
+     "height": 539,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 5.1,
+   "notes": "S-ILS 35 is printed as a single value spanning Cat A-E: 511-1/2, 200 (200-1/2). S-LOC 35 Cat A and B share 760-1/2, 449 (500-1/2). Circling Cat A is 860-1, 539 (600-1). For inop ALS, increase S-ILS 35 Cat E visibility to 3/4 SM and S-LOC 35 Cat E to 1 3/8 SM. ILS glideslope is unusable for coupled approaches below 1050 feet MSL.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "00928LBC17.PDF": {
+   "airport": "KCLL",
+   "procedure": "LOC BC RWY 17",
+   "lines": [
+    {
+     "label": "S-LOC 17",
+     "kind": "LOC",
+     "na": false,
+     "alt": 940,
+     "height": 619,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 940,
+     "height": 619,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 4.3,
+   "notes": "Cat A S-LOC 17: 940-1, 619 (700-1). Circling Cat A: 940-1, 619 (700-1). DME required. Disregard glideslope indications.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "06267VA.PDF": {
+   "airport": "KLZZ",
+   "procedure": "VOR-A",
+   "lines": [
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1680,
+     "height": 466,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 5.2,
+   "notes": "When local altimeter setting not received, use Robert Gray AAF altimeter setting and increase all MDAs 80 feet and visibility Cat C 1/2 SM. Circling Rwy 16 NA at night. Rwy 16 helicopter visibility reduction below 1 SM NA. Printed as 1680-1, 466 (500-1).",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "00439V14.PDF": {
+   "airport": "KACT",
+   "procedure": "VOR RWY 14",
+   "lines": [
+    {
+     "label": "S-14",
+     "kind": "VOR",
+     "na": false,
+     "alt": 900,
+     "height": 387,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 940,
+     "height": 424,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 3.1,
+   "notes": "Chart notes: When local altimeter setting not received, use Mc Gregor Exec altimeter setting and increase all MDAs 40 feet; increase S-14 Cat C/D visibility 1/8 SM and Circling Cat D visibility 1/4 SM. Rwy 14 helicopter visibility reduction below 3/4 SM NA. VDP NA with Mc Gregor Exec altimeter setting. DME required. Circling Cat A HAA 424 with (500-1) printed.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "06267R34.PDF": {
+   "airport": "KLZZ",
+   "procedure": "RNAV (GPS) RWY 34",
+   "lines": [
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 1620,
+     "height": 430,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1760,
+     "height": 546,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "Circling Rwy 16 NA at night. Rwy 34 helicopter visibility reduction below 3/4 SM NA.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "06743R15.PDF": {
+   "airport": "KRWV",
+   "procedure": "RNAV (GPS) RWY 15",
+   "lines": [
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 960,
+     "height": 569,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1000,
+     "height": 609,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 4.9,
+   "notes": "Chart note: When local altimeter setting not received, use College Station altimeter setting and increase all MDA 60 feet. Circling NA east of Rwy 15-33. Procedure NA at night. Rwy 15 helicopter visibility reduction below 1 SM NA. Categories C and D are NA for LNAV and circling. HAA for circling is 609 (700-1). Minimums are printed as 960-1 with HAT 569 (600-1) and circling 1000-1 with HAA 609 (700-1).",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "00906IL15.PDF": {
+   "airport": "KGRK",
+   "procedure": "ILS OR LOC RWY 15",
+   "lines": [
+    {
+     "label": "S-ILS 15*",
+     "kind": "ILS",
+     "na": false,
+     "alt": 1215,
+     "height": 200,
+     "vis_text": "RVR 24",
+     "vis": 0.5
+    },
+    {
+     "label": "S-LOC 15",
+     "kind": "LOC",
+     "na": false,
+     "alt": 1520,
+     "height": 505,
+     "vis_text": "RVR 24",
+     "vis": 0.5
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1540,
+     "height": 525,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "HOLOD FIX S-LOC 15",
+     "kind": "LOC",
+     "na": false,
+     "alt": 1380,
+     "height": 365,
+     "vis_text": "RVR 24",
+     "vis": 0.5
+    },
+    {
+     "label": "HOLOD FIX CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1540,
+     "height": 525,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 5.8,
+   "notes": "*RVR 1800 authorized with use of FD or HUD to DA. Circling NA west of Rwy 15-33. HOLOD fix minimums (DME required) apply to the last two rows. For inop ALS, S-ILS 15 Cat E visibility increases to RVR 4000, S-LOC 15 Cats C/D/E visibility to 1 3/8 SM, and HOLOD fix S-LOC 15 Cats C/D/E to RVR 5500.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "00809IL16.PDF": {
+   "airport": "KTPL",
+   "procedure": "ILS OR LOC RWY 16",
+   "lines": [
+    {
+     "label": "S-ILS 16",
+     "kind": "ILS",
+     "na": false,
+     "alt": 882,
+     "height": 200,
+     "vis_text": "1/2",
+     "vis": 0.5
+    },
+    {
+     "label": "S-LOC 16",
+     "kind": "LOC",
+     "na": false,
+     "alt": 980,
+     "height": 298,
+     "vis_text": "1/2",
+     "vis": 0.5
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1120,
+     "height": 438,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 3,
+   "notes": "Circling Cat A: 1120-1, 438 (500-1). S-ILS 16: 882-1/2, 200 (200-1/2). S-LOC 16: 980-1/2, 298 (300-1/2). Autopilot coupled approach NA below 990. For inop ALS, increase S-LOC 16 Cats C/D visibility to 1 SM.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "05441R17.PDF": {
+   "airport": "KPWG",
+   "procedure": "RNAV (GPS) RWY 17",
+   "lines": [
+    {
+     "label": "LPV DA",
+     "kind": "LPV",
+     "na": false,
+     "alt": 842,
+     "height": 250,
+     "vis_text": "3/4",
+     "vis": 0.75
+    },
+    {
+     "label": "LNAV/VNAV DA",
+     "kind": "LNAV/VNAV",
+     "na": false,
+     "alt": 842,
+     "height": 250,
+     "vis_text": "3/4",
+     "vis": 0.75
+    },
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 1040,
+     "height": 448,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1040,
+     "height": 448,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "Baro-VNAV NA when using Waco Rgnl altimeter setting. For uncompensated Baro-VNAV systems, LNAV/VNAV NA below -20°C or above 54°C. When local altimeter setting not received, use Waco Rgnl altimeter setting and increase LPV DA to 873 feet and all visibilities 1/8 SM; increase LNAV/VNAV DA to 873 feet and all visibilities 1/8 SM; increase all MDAs 40 feet and Circling visibility Cat C 1/4 SM.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "06938R17.PDF": {
+   "airport": "KT74",
+   "procedure": "RNAV (GPS) RWY 17",
+   "lines": [
+    {
+     "label": "LPV DA",
+     "kind": "LPV",
+     "na": false,
+     "alt": 882,
+     "height": 282,
+     "vis_text": "7/8",
+     "vis": 0.875
+    },
+    {
+     "label": "LNAV/VNAV DA",
+     "kind": "LNAV/VNAV",
+     "na": false,
+     "alt": 882,
+     "height": 282,
+     "vis_text": "7/8",
+     "vis": 0.875
+    },
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 960,
+     "height": 360,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1100,
+     "height": 500,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "For uncompensated Baro-VNAV systems, LNAV/VNAV NA below -16C or above 54C. When local altimeter setting not received, use Austin Exec altimeter setting and increase all DA to 914 feet and all MDA 40 feet. VDP and Baro-VNAV NA when using Austin Exec altimeter setting. VGSI and RNAV glidepath not coincident (VGSI Angle 3.00/TCH 40). Categories B, C, D are NA for the LPV, LNAV/VNAV, LNAV rows.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "06276R15.PDF": {
+   "airport": "KCFD",
+   "procedure": "RNAV (GPS) RWY 15",
+   "lines": [
+    {
+     "label": "LPV DA",
+     "kind": "LPV",
+     "na": false,
+     "alt": 636,
+     "height": 275,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "LNAV/VNAV DA",
+     "kind": "LNAV/VNAV",
+     "na": false,
+     "alt": 636,
+     "height": 275,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 720,
+     "height": 359,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "Chart note: When local altimeter setting not received, use CLL altimeter setting and increase LPV and LNAV/VNAV DA to 661 feet; increase all MDAs 40 feet. Baro-VNAV NA and VDP NA when using CLL altimeter setting. Rwy 15 helicopter visibility reduction below 3/4 SM NA. Categories B, C, D are NA in the table (only A is reported). Printed HAT/HAA values: LPV 275 (300-1), LNAV/VNAV 275 (300-1), LNAV 359 (400-1).",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  }
+ },
+ "cycle": "2612",
+ "model": "claude-sonnet-5-5",
+ "note": "Category A minimums extracted by Claude from FAA d-TPP plates. Verify against the chart before flight."
+}

@@ -72,6 +72,12 @@ a{color:var(--blue)}
    <label>Engine start → takeoff (min)<input id="taxi" type="number" value="10"></label>
    <label>Landing → shutdown (min)<input id="tin" type="number" value="5"></label>
   </div><p class="note">Placeholders — set from your POH.</p></div>
+  <div class="card"><h2>Personal minimums</h2><div class="g2">
+   <label>Ceiling above approach HAT (ft)<input id="pmc" type="number" step="50" value="200"></label>
+   <label>Visibility above published (sm)<input id="pmv" type="number" step="0.25" value="0.5"></label>
+   <label>Never below ceiling (ft)<input id="pfc" type="number" step="100" value="0"></label>
+   <label>Never below visibility (sm)<input id="pfv" type="number" step="0.5" value="0"></label>
+  </div><p class="note">Uses the best line your equipment allows (WAAS → LPV, else LNAV; ILS; LOC; circling).</p></div>
   <div class="card"><h2>Route rules</h2><div class="g2">
    <label>Min 1st leg (nm)<input id="minA" type="number" value="50"></label>
    <label>Approaches per flight<input id="napp" type="number" min="1" max="4" value="3"></label>
@@ -101,7 +107,8 @@ a{color:var(--blue)}
 .rt.on{border-color:var(--mag);box-shadow:0 0 0 1px var(--mag)}
 .rt b{font-family:"Barlow Semi Condensed";font-size:19px}
 .pill{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;margin:2px 3px 0 0;white-space:nowrap}
-.pill.ILS{border-color:var(--ok);color:var(--ok)}.pill.VOR{border-color:var(--brn);color:var(--brn)}.pill.LOC,.pill.LOCBC{border-color:var(--mag);color:var(--mag)}.pill.NDB{border-color:var(--brn);color:var(--brn)}.pill.RNAV{border-color:var(--blue);color:var(--blue)}
+.pill.ILS{border-color:var(--ok);color:var(--ok)}.pill.VOR{border-color:var(--brn);color:var(--brn)}.pill.LOC,.pill.LOCBC{border-color:var(--mag);color:var(--mag)}.go{font:700 12px Barlow;border-radius:10px;padding:1px 8px;color:#fff;white-space:nowrap}.go.GO{background:#2e9e44}.go.MARGINAL{background:#d68a00}.go.NO-GO{background:#d62f2f}.go.NOWX,.go.NODATA{background:var(--mut)}
+.pill.NDB{border-color:var(--brn);color:var(--brn)}.pill.RNAV{border-color:var(--blue);color:var(--blue)}
 .num{text-align:right;white-space:nowrap}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mut);font-weight:600;font-size:13px}
 .x{color:var(--mut);text-decoration:line-through}
@@ -109,128 +116,823 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 6px;b
 .raw{font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;margin:6px 0}
 @media(max-width:600px){table{font-size:13px}}
 </style>
+<style>
+.chat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:14px}.chat[hidden]{display:none}
+.chat h2{font-size:18px;color:var(--blue);margin-bottom:6px}
+.log{max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.msg{padding:8px 10px;border-radius:8px;white-space:pre-wrap;line-height:1.45}.msg.u{background:var(--bg);align-self:flex-end;max-width:85%}.msg.a{border:1px solid var(--line)}
+.msg .tools{display:block;font-size:12px;color:var(--mut);margin-top:4px}
+.ask{display:flex;gap:8px}.ask input{flex:1}
+.cons{font-size:13px;color:var(--mut);margin:0 0 6px}.cons button{padding:2px 8px;min-height:28px;font-size:13px}
+</style>
+<div class="chat" id="chat" hidden><h2>Ask</h2>
+ <p class="cons" id="cons" hidden></p>
+ <div class="log" id="log"></div>
+ <form class="ask" id="askf"><input id="askq" placeholder="e.g. Lowest ceiling within 50 nm right now?" autocomplete="off"><button id="askb">Ask</button></form>
+</div>
 <div class="fig"><svg id="map"></svg></div>
 <div class="tabs"><button id="t1" class="on">Ranked routes</button><button id="t2">Selected route</button><button id="t3">Airports</button></div>
-<div id="v1"></div><div id="v2" hidden></div><div id="v3" hidden></div>
+<p class="note" id="minst"></p><div id="v1"></div><div id="v2" hidden></div><div id="v3" hidden></div>
 <p class="note">Approach lists: FAA d‑TPP metafile, cycle 2612, valid 26 Nov – 24 Dec 2026. Military fields and Class B excluded. Not for navigation — verify current charts, NOTAMs and minima. IMC is a rough estimate from reported/forecast cloud bases vs your cruise altitude; tops are unknown.</p>
 </main></div>
+<script>// IFR planner core: deterministic logic shared by the browser UI, the server and the agent tools.
+// No DOM access. Works as a browser global (IFRCore) and as a Node module.
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.IFRCore = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  const R = Math.PI / 180;
+  const nm = (a, b, c, d) => { const p1 = a * R, p2 = c * R, dl = (d - b) * R; return 3440.065 * 2 * Math.asin(Math.sqrt(Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2)); };
+  const crs = (a, b, c, d) => { const p1 = a * R, p2 = c * R, dl = (d - b) * R; return (Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / R + 360) % 360; };
+
+  const EQUIPMENT = [["gps", "IFR GPS", 1], ["waas", "WAAS", 1], ["vor", "VOR", 0], ["loc", "LOC", 1], ["gs", "GS (ILS)", 1], ["dme", "DME", 0], ["adf", "ADF", 0]];
+  const MIL = new Set(["KGRK"]);           // joint civil / Army (Robert Gray AAF); military-only fields are not in the dataset
+  const BC = new Set(["KAUS", "KSAT"]);    // Class C (Wikipedia list of US Class C airports); no Class B airports in dataset
+
+  const DEFAULTS = {
+    home: "KEDC", depTime: null, targetMin: 120, tolMin: 30, napp: 3, homeApproach: true,
+    allowRepeat: false, skipBC: true, skipMil: false, minFirstNm: 50,
+    equipment: { gps: true, waas: true, vor: false, loc: true, gs: true, dme: false, adf: false },
+    profile: { tas: 105, alt: 5000, cr: 600, ctas: 75, dr: 500, gph: 8.5, apm: 15, taxi: 10, tin: 5 },
+    weights: { I: 6, V: 6, T: 4, P: 2 },
+    whatIf: { c: null, v: null },
+    require: [],      // approach kinds that must appear, e.g. ["VOR","LOC"]
+    include: [],      // airport ids that must be stops
+    exclude: [],      // airport ids that must not be stops
+    latestReturn: null, // ms epoch; routes must end (engine shutdown) by then
+    personal: { ceilMargin: 200, visMargin: 0.5, floorC: 0, floorV: 0 }, // personal minimums, relative to the approach's published minimums
+  };
+
+  let AP = [], ST = {};
+  function init(airports, stations) { AP = airports; ST = stations || {}; return api; }
+  const findAirport = (v) => { v = String(v || "").trim().toUpperCase(); return AP.find(a => a.id === v || a.faa === v || a.id === "K" + v) || null; };
+
+  // ---- approach classification
+  function variants(n) {
+    if (/^COPTER/.test(n)) return [{ t: null, why: "helicopter only" }];
+    if (/RNAV \(RNP\)/.test(n)) return [{ t: null, why: "RNP AR — not for C172" }];
+    if (/CAT II/.test(n)) return [{ t: null, why: "CAT II needs authorization" }];
+    if (/^ILS OR LOC/.test(n)) return [{ t: "ILS", req: ["loc", "gs"] }, { t: "LOC", req: ["loc"] }];
+    if (/^ILS/.test(n)) return [{ t: "ILS", req: ["loc", "gs"] }];
+    if (/^LOC BC/.test(n)) return [{ t: "LOC BC", req: ["loc"] }];
+    if (/^LOC/.test(n)) return [{ t: "LOC", req: ["loc"] }];
+    if (/^VOR\/DME OR GPS/.test(n)) return [{ t: "VOR", req: ["vor", "dmeg"] }, { t: "RNAV", req: ["gps"], ov: 1 }];
+    if (/^VOR\/DME/.test(n)) return [{ t: "VOR", req: ["vor", "dmeg"] }];
+    if (/^VOR/.test(n)) return [{ t: "VOR", req: ["vor"] }];
+    if (/^RNAV \(GPS\)/.test(n)) return [{ t: "RNAV", req: ["gps"] }];
+    if (/^NDB/.test(n)) return [{ t: "NDB", req: ["adf"] }];
+    return [{ t: null, why: "unrecognized" }];
+  }
+  const has = (e, r) => r === "dmeg" ? (e.dme || e.gps) : !!e[r];
+  function usable(a, e) { const out = []; for (const n of a.iaps) { const vs = variants(n).filter(v => v.t && v.req.every(r => has(e, r))); if (vs.length) out.push({ n, t: vs[0].t, ov: vs[0].ov }); } return out; }
+  const kindKey = t => t.replace(" BC", "");
+
+  // ---- weather parsing (raw METAR/TAF text)
+  function vis(tok, prev) { let m; if (tok === "P6SM") return 7; if ((m = tok.match(/^M?(\d+)\/(\d+)SM$/))) { let v = m[1] / m[2]; if (/^\d$/.test(prev || "")) v += +prev; return v; } if ((m = tok.match(/^(\d+)SM$/))) return +m[1]; if (/^\d{4}$/.test(tok) && !/^\d{4}\/\d{4}$/.test(tok)) return tok === "9999" ? 7 : +tok / 1609; return null; }
+  function wxOf(toks) { let v = null, c = null; toks.forEach((t, i) => { const x = vis(t, toks[i - 1]); if (x != null && v == null) v = x; const m = t.match(/^(BKN|OVC|VV)(\d{3})/); if (m) { const h = +m[2] * 100; if (c == null || h < c) c = h; } if (/^(SKC|CLR|NSC|CAVOK)$/.test(t) && c == null) c = 99999; }); return { v, c }; }
+  function parseWx(txt, refMs) {
+    const ref = new Date(refMs || Date.now());
+    const T = String(txt || "").toUpperCase().replace(/=/g, " ").split(/\s+/).filter(Boolean), reps = []; let cur = null;
+    const yr = ref.getUTCFullYear(), mo = ref.getUTCMonth(), rd = ref.getUTCDate();
+    const day = (d, h, mi) => { let m = mo; if (d < rd - 15) m++; if (d > rd + 15) m--; return Date.UTC(yr, m, d, h, mi || 0); };
+    for (let i = 0; i < T.length; i++) {
+      const t = T[i];
+      if (/^[A-Z][A-Z0-9]{3}$/.test(t) && /^\d{6}Z$/.test(T[i + 1] || "")) {
+        const isT = (T[i - 1] === "TAF" || T[i - 2] === "TAF" || /^\d{4}\/\d{4}$/.test(T[i + 2] || ""));
+        cur = { id: t, taf: isT, t: day(+T[i + 1].slice(0, 2), +T[i + 1].slice(2, 4), +T[i + 1].slice(4, 6)), seg: [] }; reps.push(cur); i++;
+        if (isT) { const m = (T[i + 1] || "").match(/^(\d\d)(\d\d)\/(\d\d)(\d\d)$/); if (m) { cur.from = day(+m[1], +m[2]); cur.to = day(+m[3], +m[4]); i++; } cur.seg.push({ at: cur.from, toks: [] }); } else cur.toks = [];
+        continue;
+      }
+      if (!cur) continue;
+      if (cur.taf) {
+        let m = t.match(/^FM(\d\d)(\d\d)(\d\d)$/); if (m) { cur.seg.push({ at: day(+m[1], +m[2], +m[3]), toks: [] }); cur.skip = 0; continue; }
+        if (t === "BECMG" && (m = (T[i + 1] || "").match(/^(\d\d)(\d\d)\/\d{4}$/))) { cur.seg.push({ at: day(+m[1], +m[2]), toks: [], bec: 1 }); cur.skip = 0; i++; continue; }
+        if (/^(TEMPO|PROB\d\d)$/.test(t)) { cur.skip = 1; continue; } if (t === "TAF" || /^(AMD|COR)$/.test(t)) continue;
+        if (!cur.skip) cur.seg[cur.seg.length - 1].toks.push(t);
+      } else if (t === "RMK") cur.done = 1; else if (!cur.done) cur.toks.push(t);
+    }
+    const S = {};
+    for (const r of reps) {
+      const s = S[r.id] || (S[r.id] = {});
+      if (r.taf) { let last = { v: null, c: null }; r.segs = r.seg.map(g => { const w = wxOf(g.toks); const o = { at: g.at, v: w.v ?? (g.bec ? last.v : null), c: w.c ?? (g.bec ? last.c : null) }; last = o; return o; }); if (!s.taf || r.t > s.taf.t) s.taf = r; }
+      else { const w = wxOf(r.toks); r.v = w.v; r.c = w.c; if (!s.metar || r.t > s.metar.t) s.metar = r; }
+    }
+    return S;
+  }
+  function rawFor(txt, id) {
+    const L = String(txt || "").split(/\n/); let m = null, t = [], inT = false;
+    for (const l of L) {
+      const u = l.trim(); if (!u) { inT = false; continue; }
+      if (new RegExp("^(METAR |SPECI )?" + id + " \\d{6}Z").test(u)) { m = u; inT = false; continue; }
+      if (new RegExp("^TAF( AMD| COR)? " + id + " ").test(u)) { t = [u]; inT = true; continue; }
+      if (/^(TAF|METAR|SPECI) /.test(u) || /^[A-Z][A-Z0-9]{3} \d{6}Z/.test(u)) { inT = false; continue; }
+      if (inT) t.push(u);
+    }
+    return { metar: m, taf: t.join("\n") || null };
+  }
+  const stationPos = id => { const p = ST[id]; if (p) return { lat: p[0], lon: p[1], elev: p[2] }; const a = AP.find(x => x.metar === id); return a ? { lat: a.lat, lon: a.lon, elev: a.elev } : null; };
+  function wxAt(WX, a, t, whatIf) {
+    const near = [];
+    for (const id in WX) { const p = stationPos(id); if (!p) continue; near.push({ id, d: nm(a.lat, a.lon, p.lat, p.lon), el: p.elev }); }
+    near.sort((x, y) => x.d - y.d);
+    for (const s of near) {
+      if (s.d > 30) break; const W = WX[s.id];
+      if (W.taf && t >= W.taf.from && t < W.taf.to) { let g = null; for (const x of W.taf.segs) if (x.at <= t) g = x; if (g && (g.c != null || g.v != null)) return { c: g.c, v: g.v, src: `TAF ${s.id}` + (s.d > 3 ? ` (${Math.round(s.d)} nm)` : ""), el: s.el }; }
+      if (W.metar && Math.abs(t - W.metar.t) < 2.5 * 3600e3) return { c: W.metar.c, v: W.metar.v, src: `METAR ${s.id}` + (s.d > 3 ? ` (${Math.round(s.d)} nm)` : ""), el: s.el };
+    }
+    if (whatIf && (whatIf.c != null || whatIf.v != null)) return { c: whatIf.c ?? 99999, v: whatIf.v ?? 10, src: "what-if", el: a.elev };
+    return null;
+  }
+  const cat = w => !w ? "?" : (w.c != null && w.c < 500) || (w.v != null && w.v < 1) ? "LIFR" : (w.c != null && w.c < 1000) || (w.v != null && w.v < 3) ? "IFR" : (w.c != null && w.c <= 3000) || (w.v != null && w.v <= 5) ? "MVFR" : "VFR";
+
+  // ---- approach minimums (from data/minimums.json, extracted from FAA plates)
+  let MINS = {};
+  function initMinimums(db) { MINS = {}; if (db && db.plates) for (const k in db.plates) { const p = db.plates[k]; MINS[p.airport + "|" + p.procedure] = Object.assign({ pdf: k }, p); } return api; }
+  const platesFor = (airport, proc) => MINS[airport + "|" + proc] || null;
+  // Best usable minimums line for this approach and equipment. kind = planner kind (ILS, LOC, LOC BC, RNAV, VOR, NDB).
+  function pickMinimums(airport, proc, kind, e) {
+    const p = platesFor(airport, proc); if (!p) return null;
+    const ok = l => !l.na && l.height != null && l.vis != null, find = k => p.lines.find(l => l.kind === k && ok(l));
+    let line = null;
+    if (kind === "ILS") line = find("ILS");
+    else if (kind === "LOC" || kind === "LOC BC") line = find("LOC");
+    else if (kind === "RNAV") line = (e.waas && (find("LPV") || find("LNAV/VNAV"))) || find("LNAV");
+    else if (kind === "VOR" || kind === "NDB") line = find(kind);
+    line = line || find("CIRCLING");
+    return line ? Object.assign({ pdf: p.pdf }, line) : null;
+  }
+  // Compare forecast at ETA with published minimums plus personal margins.
+  function approachCheck(w, line, pm) {
+    if (!line) return { status: "NO DATA", why: "no minimums data for this approach" };
+    const needC = Math.max(line.height + pm.ceilMargin, pm.floorC || 0), needV = Math.max(line.vis + pm.visMargin, pm.floorV || 0);
+    const base = { line: line.kind, published: `${line.height} ft / ${line.vis} sm`, personal: `${needC} ft / ${needV} sm` };
+    if (!w) return Object.assign(base, { status: "NO WX", why: "no forecast or report at ETA" });
+    const c = w.c == null ? 99999 : w.c, v = w.v == null ? 10 : w.v;
+    if (c < line.height || v < line.vis) return Object.assign(base, { status: "NO-GO", why: `forecast ${c >= 90000 ? "no ceiling" : c + " ft"} / ${v} sm is below published minimums` });
+    if (c < needC || v < needV) return Object.assign(base, { status: "MARGINAL", why: `forecast ${c >= 90000 ? "no ceiling" : c + " ft"} / ${v} sm is below your personal minimums` });
+    return Object.assign(base, { status: "GO", why: `forecast ${c >= 90000 ? "no ceiling" : c + " ft"} / ${v} sm` });
+  }
+  // 14 CFR 91.169(b): alternate needed unless, from 1 h before to 1 h after ETA, ceiling >= 2000 ft and vis >= 3 sm.
+  function alternateCheck(WX, dest, eta, whatIf) {
+    const ws = [-1, -0.5, 0, 0.5, 1].map(h => wxAt(WX, dest, eta + h * 3600e3, whatIf));
+    if (ws.some(w => !w)) return { required: null, why: `no forecast for ${dest.id} around ETA` };
+    const bad = ws.find(w => (w.c != null && w.c < 2000) || (w.v != null && w.v < 3));
+    return bad ? { required: true, why: `${dest.id} forecast ${bad.c >= 90000 ? "no ceiling" : bad.c + " ft"} / ${bad.v} sm within 1 h of ETA (${bad.src})` }
+      : { required: false, why: `${dest.id} forecast at least 2000 ft / 3 sm from 1 h before to 1 h after ETA` };
+  }
+  const RANK = { "GO": 0, "NO WX": 1, "NO DATA": 1, "MARGINAL": 2, "NO-GO": 3 };
+
+  // ---- performance
+  function leg(A, B, p) {
+    const d = nm(A.lat, A.lon, B.lat, B.lon), c = crs(A.lat, A.lon, B.lat, B.lon);
+    const g1 = p.ctas, g2 = p.tas; let alt = p.alt;   // zero wind
+    let cm = Math.max(0, alt - A.elev - 1500) / p.cr, dm = Math.max(0, alt - B.elev - 1500) / p.dr, cd = g1 * cm / 60, dd = g2 * dm / 60;
+    if (cd + dd > d) { const k = d / (cd + dd || 1); cm *= k; dm *= k; cd *= k; dd *= k; alt = A.elev + 1500 + cm * p.cr; }
+    const crm = (d - cd - dd) / g2 * 60;
+    return { A, B, d, c, gs: g2, min: cm + dm + crm, cruiseMin: crm, climbMin: cm, descMin: dm, alt };
+  }
+
+  function normalize(o) {
+    const d = DEFAULTS, x = Object.assign({}, d, o || {});
+    x.equipment = Object.assign({}, d.equipment, (o || {}).equipment);
+    x.profile = Object.assign({}, d.profile, (o || {}).profile);
+    x.weights = Object.assign({}, d.weights, (o || {}).weights);
+    x.whatIf = Object.assign({}, d.whatIf, (o || {}).whatIf);
+    x.personal = Object.assign({}, d.personal, (o || {}).personal);
+    x.napp = Math.max(1, Math.min(4, Math.round(+x.napp || 3)));
+    x.require = (x.require || []).map(s => String(s).toUpperCase());
+    x.include = (x.include || []).map(s => (findAirport(s) || {}).id).filter(Boolean);
+    x.exclude = (x.exclude || []).map(s => (findAirport(s) || {}).id).filter(Boolean);
+    if (!x.depTime) x.depTime = Date.now();
+    return x;
+  }
+
+  // ---- route planning
+  function plan(opts, WX) {
+    const o = normalize(opts); WX = WX || {};
+    const HOME = findAirport(o.home); if (!HOME) return { error: `Home airport ${o.home} not in dataset`, routes: [] };
+    const p = o.profile, e = o.equipment, tgt = o.targetMin, tol = o.tolMin, t0 = +o.depTime;
+    const nS = o.napp - (o.homeApproach ? 1 : 0);
+    const U = {}; AP.forEach(a => U[a.id] = usable(a, e));
+    const dist0 = a => nm(HOME.lat, HOME.lon, a.lat, a.lon);
+    const ok = AP.filter(a => a !== HOME && U[a.id].length && !(o.skipBC && BC.has(a.id)) && !(o.skipMil && MIL.has(a.id)) && !o.exclude.includes(a.id));
+    const routes = []; let widen = 0;
+    if (nS < 1) return { home: HOME, routes, U, opts: o, widen };
+    const leg0 = (A, B) => leg(A, B, p).min, fixed = p.taxi + p.tin + o.napp * p.apm;
+    let widenNow = 0;
+    const scoreSeq = (s, filter) => {
+        if (filter && o.include.some(id => !s.some(a => a.id === id))) return null;
+        const pts = [HOME, ...s, HOME], legs = []; let tot = p.taxi;
+        for (let i = 0; i < pts.length - 1; i++) { const L = leg(pts[i], pts[i + 1], p); legs.push(L); tot += L.min; }
+        const fly = tot - p.taxi; tot += o.napp * p.apm + p.tin; if (filter && Math.abs(tot - tgt) > tol + widenNow) return null;
+        if (filter && o.latestReturn && t0 + tot * 6e4 > +o.latestReturn) return null;
+        const stops = o.homeApproach ? [...s, HOME] : [...s]; let best = null;
+        const rec = (i, ch) => {
+          if (i === stops.length) {
+            const k = new Set(ch.map(x => kindKey(x.t)));
+            if (o.require.some(r => !k.has(kindKey(r)))) return;
+            const sc = k.size * 10 + ch.filter(x => x.t === "ILS").length; if (!best || sc > best.sc) best = { sc, ch: [...ch], k }; return;
+          }
+          const seen = new Set(), usedN = new Set(ch.filter((c, j) => stops[j] === stops[i]).map(c => c.n));
+          for (const u of U[stops[i].id]) { if (usedN.has(u.n) || seen.has(u.t)) return null; seen.add(u.t); ch.push(u); rec(i + 1, ch); ch.pop(); }
+        };
+        rec(0, []); if (!best) return null;
+        let t = t0 + p.taxi * 6e4, imc = 0, wxN = 0; const stopWx = [];
+        legs.forEach((L, i) => {
+          const wa = wxAt(WX, L.A, t, o.whatIf), tb = t + L.min * 6e4, wb = wxAt(WX, L.B, tb, o.whatIf);
+          const inC = w => w && w.c != null && w.c < 90000 && (w.c + (w.el ?? 0)) < L.alt; const f = (inC(wa) ? .5 : 0) + (inC(wb) ? .5 : 0); if (wa || wb) wxN++;
+          imc += f * L.cruiseMin + (inC(wb) ? L.descMin : 0) + (inC(wa) ? L.climbMin : 0); t = tb;
+          if (i < stops.length) { const ap = wxAt(WX, L.B, t, o.whatIf); stopWx.push({ w: ap, t }); if (ap && ap.c != null && ap.c < 90000 && ap.c + (ap.el ?? 0) < p.alt) imc += p.apm * (ap.c < 1500 ? 1 : .6); t += p.apm * 6e4; }
+        });
+        const checks = stops.map((a, i) => approachCheck(stopWx[i] && stopWx[i].w, pickMinimums(a.id, best.ch[i].n, best.ch[i].t, e), o.personal));
+        const worst = checks.reduce((m, c) => RANK[c.status] > RANK[m] ? c.status : m, "GO");
+        const alt = alternateCheck(WX, HOME, t0 + (fly + p.taxi + o.napp * p.apm) * 6e4, o.whatIf);
+        const cs = stopWx.filter(x => x.w).map(x => x.w.c == null || x.w.c >= 90000 ? 0 : Math.max(0, Math.min(1, 1 - x.w.c / 5000)));
+        const ceil = cs.length ? cs.reduce((a, b) => a + b, 0) / cs.length : 0;
+        const lowC = Math.min(...stopWx.filter(x => x.w && x.w.c != null).map(x => x.w.c), 99999);
+        const kinds = best.k.size, ils = best.ch.some(x => x.t === "ILS"), W = o.weights;
+        const sc = (worst === "NO-GO" ? -100 : worst === "MARGINAL" ? -20 : 0) + W.I * ceil * 10 + W.V * kinds * 2.5 + W.T * (1 - Math.abs(tot - tgt) / Math.max(tol, 1)) * 3 + W.P * (ils ? 3 : 0);
+        const dist = legs.reduce((x, L) => x + L.d, 0);
+        return ({ s, legs, tot, fly, nAp: o.napp, dist, fuel: tot / 60 * p.gph, ch: best.ch, stops, kinds, imc, ceil, lowC, wx: wxN > 0, stopWx, sc, lr: dist >= 250 && kinds >= 3, checks, worst, alt });
+    };
+    if (o.route) {   // evaluate one given route instead of searching
+      const s = o.route.map(findAirport);
+      if (s.some(x => !x)) return { error: "unknown airport in route", home: HOME, routes: [], U, opts: o, widen: 0 };
+      if (o.approaches) { const st = o.homeApproach ? [...s, HOME] : s; st.forEach((a, i) => { const n = o.approaches[i]; if (n) U[a.id] = U[a.id].filter(u => u.n === n); }); }
+      const r = scoreSeq(s, false);
+      return { home: HOME, routes: r ? [r] : [], U, opts: o, widen: 0, error: r ? null : "no flyable approach combination for this route with current equipment/requirements" };
+    }
+    for (widen of [0, 20, 45, 90]) {
+      routes.length = 0; const lim = tgt + tol + widen; const seqs = [];
+      const grow = (s, t) => {
+        const last = s[s.length - 1];
+        if (s.length === nS) { const T = t + leg0(last, HOME); if (Math.abs(T - tgt) <= tol + widen) seqs.push(s); return; }
+        for (const b of ok) {
+          if (b === last) { if (!o.allowRepeat || s.filter(x => x === b).length > 1) continue; } else if (s.includes(b)) continue;
+          const t2 = t + leg0(last, b); if (t2 + dist0(b) / p.tas * 60 > lim) continue; grow([...s, b], t2);
+        }
+      };
+      ok.forEach(a => { if (dist0(a) < o.minFirstNm) return; const t = fixed + leg0(HOME, a); if (t > lim) return; grow([a], t); });
+      widenNow = widen;
+      for (const s of seqs) { const r = scoreSeq(s, true); if (r) routes.push(r); }
+      if (routes.length) break;
+    }
+    routes.sort((a, b) => b.sc - a.sc);
+    return { home: HOME, routes, U, opts: o, widen };
+  }
+
+  // Compact, JSON-safe description of a route (for the agent and tests).
+  function summarize(r, home) {
+    const hm = m => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, "0")}`;
+    return {
+      route: [home.id, ...r.s.map(a => a.id), home.id].join(" > "),
+      block: hm(r.tot), block_min: Math.round(r.tot), enroute_min: Math.round(r.fly), distance_nm: Math.round(r.dist),
+      approach_kinds: r.kinds,
+      approaches: r.stops.map((a, i) => ({ airport: a.id, name: a.name, procedure: r.ch[i].n, kind: r.ch[i].t,
+        eta_utc: r.stopWx[i] ? new Date(r.stopWx[i].t).toISOString().slice(11, 16) + "Z" : null,
+        eta_local: r.stopWx[i] ? new Date(r.stopWx[i].t).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : null,
+        check: r.checks ? r.checks[i] : null,
+        wx_at_eta: r.stopWx[i] && r.stopWx[i].w ? { category: cat(r.stopWx[i].w), ceiling_ft: r.stopWx[i].w.c >= 90000 ? null : r.stopWx[i].w.c, vis_sm: r.stopWx[i].w.v, source: r.stopWx[i].w.src } : null })),
+      lowest_ceiling_ft: r.lowC >= 90000 ? null : r.lowC, est_imc_min: r.wx ? Math.round(r.imc) : null,
+      meets_250nm_3kinds_direct: r.lr,
+      go_no_go: r.worst, alternate: r.alt,
+    };
+  }
+
+  const api = { init, initMinimums, pickMinimums, approachCheck, alternateCheck, platesFor, DEFAULTS, EQUIPMENT, MIL, BC, nm, crs, variants, usable, parseWx, rawFor, wxAt, cat, leg, plan, summarize, findAirport,
+    get airports() { return AP; }, get stations() { return ST; } };
+  return api;
+});
+</script>
 <script>
 {
-const AP=[{"id": "KEDC", "faa": "EDC", "name": "Austin Executive Airport", "lat": 30.39805, "lon": -97.56691, "elev": 620, "iaps": ["RNAV (GPS) RWY 13", "RNAV (GPS) RWY 31"], "metar": "KEDC"}, {"id": "KLZZ", "faa": "LZZ", "name": "Lampasas Airport", "lat": 31.1062, "lon": -98.1959, "elev": 1215, "iaps": ["RNAV (GPS) RWY 34", "VOR-A"], "metar": "KLZZ"}, {"id": "KCLL", "faa": "CLL", "name": "Easterwood Field", "lat": 30.5886, "lon": -96.3638, "elev": 320, "iaps": ["ILS OR LOC RWY 35", "RNAV (GPS) RWY 11", "RNAV (GPS) RWY 17", "RNAV (GPS) RWY 29", "RNAV (GPS) RWY 35", "LOC BC RWY 17", "VOR RWY 29", "VOR OR TACAN RWY 11"], "metar": "KCLL"}, {"id": "KACT", "faa": "ACT", "name": "Waco Regional Airport", "lat": 31.6113, "lon": -97.2305, "elev": 516, "iaps": ["ILS OR LOC RWY 19", "RNAV (GPS) RWY 01", "RNAV (GPS) RWY 14", "RNAV (GPS) RWY 19", "RNAV (GPS) RWY 32", "VOR/DME RWY 32", "VOR RWY 14"], "metar": "KACT"}, {"id": "KCFD", "faa": "CFD", "name": "Coulter Field", "lat": 30.7157, "lon": -96.3314, "elev": 367, "iaps": ["RNAV (GPS) RWY 15", "RNAV (GPS) RWY 33"], "metar": "KCFD"}, {"id": "K60R", "faa": "60R", "name": "Navasota Municipal Airport", "lat": 30.3719, "lon": -96.1133, "elev": 228, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "K60R"}, {"id": "KLHB", "faa": "LHB", "name": "Hearne Municipal Airport", "lat": 30.8718, "lon": -96.6222, "elev": 285, "iaps": ["RNAV (GPS) RWY 18", "RNAV (GPS) RWY 36"], "metar": "KLHB"}, {"id": "K11R", "faa": "11R", "name": "Brenham Municipal Airport", "lat": 30.219, "lon": -96.3743, "elev": 307, "iaps": ["RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "K11R"}, {"id": "KCNW", "faa": "CNW", "name": "TSTC Waco Airport", "lat": 31.64113, "lon": -97.07334, "elev": 470, "iaps": ["ILS OR LOC RWY 17L", "RNAV (GPS) RWY 17L", "RNAV (GPS) RWY 35R"], "metar": "KCNW"}, {"id": "KPWG", "faa": "PWG", "name": "McGregor Executive Airport", "lat": 31.4849, "lon": -97.3165, "elev": 592, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35", "VOR RWY 17"], "metar": "KPWG"}, {"id": "K51R", "faa": "51R", "name": "Madisonville Municipal Airport", "lat": 30.9128, "lon": -95.952, "elev": 287, "iaps": ["RNAV (GPS) RWY 01", "RNAV (GPS) RWY 19"], "metar": "K51R"}, {"id": "KINJ", "faa": "INJ", "name": "Hillsboro Municipal Airport", "lat": 32.0835, "lon": -97.0972, "elev": 686, "iaps": ["RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "KINJ"}, {"id": "KLXY", "faa": "LXY", "name": "Mexia Limestone County Airport", "lat": 31.6398, "lon": -96.5147, "elev": 544, "iaps": ["RNAV (GPS) RWY 36"], "metar": "KLXY"}, {"id": "K81R", "faa": "81R", "name": "San Saba County Municipal Airport", "lat": 31.2352, "lon": -98.717, "elev": 1249, "iaps": ["RNAV (GPS) RWY 13", "RNAV (GPS) RWY 31"], "metar": "K81R"}, {"id": "KRWV", "faa": "RWV", "name": "Caldwell Municipal Airport", "lat": 30.5155, "lon": -96.7041, "elev": 391, "iaps": ["RNAV (GPS) RWY 15", "RNAV (GPS) RWY 33"], "metar": "KRWV"}, {"id": "KTPL", "faa": "TPL", "name": "Draughon Miller Central Texas Regional Airport", "lat": 31.1525, "lon": -97.4078, "elev": 682, "iaps": ["ILS OR LOC RWY 16", "RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "KTPL"}, {"id": "KGRK", "faa": "GRK", "name": "Killeen Regional Airport / Robert Gray Army Airfield", "lat": 31.0672, "lon": -97.8289, "elev": 1015, "iaps": ["ILS OR LOC RWY 15", "ILS OR LOC RWY 33", "RNAV (GPS) RWY 15", "RNAV (GPS) RWY 33", "VOR RWY 15", "VOR-A"], "metar": "KGRK"}, {"id": "KILE", "faa": "ILE", "name": "Skylark Field", "lat": 31.0858, "lon": -97.6865, "elev": 848, "iaps": ["RNAV (GPS) RWY 01", "LOC RWY 01", "VOR-A"], "metar": "KILE"}, {"id": "KBMQ", "faa": "BMQ", "name": "Burnet Municipal Airport/Kate Craddock Field", "lat": 30.7389, "lon": -98.2386, "elev": 1284, "iaps": ["RNAV (GPS) RWY 01", "RNAV (GPS) RWY 19"], "metar": "KBMQ"}, {"id": "KAQO", "faa": "AQO", "name": "Llano Municipal Airport", "lat": 30.7837, "lon": -98.662, "elev": 1102, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KAQO"}, {"id": "KBWD", "faa": "BWD", "name": "Brownwood Regional Airport", "lat": 31.7936, "lon": -98.9565, "elev": 1387, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35", "LOC RWY 17", "VOR RWY 17", "VOR RWY 35"], "metar": "KBWD"}, {"id": "KUTS", "faa": "UTS", "name": "Huntsville Regional Airport", "lat": 30.7469, "lon": -95.5872, "elev": 363, "iaps": ["RNAV (GPS) RWY 18", "VOR/DME-A"], "metar": "KUTS"}, {"id": "KT82", "faa": "T82", "name": "Gillespie County Airport", "lat": 30.2432, "lon": -98.9092, "elev": 1695, "iaps": ["RNAV (GPS) RWY 14", "RNAV (GPS) RWY 32", "VOR/DME-A"], "metar": "KT82"}, {"id": "KT92", "faa": "T92", "name": "Mason County Airport", "lat": 30.7322, "lon": -99.1843, "elev": 1502, "iaps": ["RNAV (GPS) RWY 18", "RNAV (GPS) RWY 36"], "metar": "KT92"}, {"id": "KGYB", "faa": "GYB", "name": "Giddings-Lee County Airport", "lat": 30.1693, "lon": -96.98, "elev": 485, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KGYB"}, {"id": "KBBD", "faa": "BBD", "name": "Curtis Field", "lat": 31.17893, "lon": -99.32473, "elev": 1827, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KBBD"}, {"id": "KGTU", "faa": "GTU", "name": "Georgetown Executive Airport at Johnny Gantt Field", "lat": 30.67754, "lon": -97.67852, "elev": 790, "iaps": ["RNAV (GPS) RWY 11", "RNAV (GPS) RWY 18", "RNAV (GPS) RWY 29", "RNAV (GPS) RWY 36"], "metar": "KGTU"}, {"id": "KERV", "faa": "ERV", "name": "Kerrville / Kerr County Airport at Louis Schreiner Field", "lat": 29.9767, "lon": -99.0857, "elev": 1617, "iaps": ["RNAV (GPS) RWY 12", "RNAV (GPS) RWY 30", "LOC RWY 30", "VOR-A"], "metar": "KERV"}, {"id": "K5C1", "faa": "5C1", "name": "Boerne Stage Field", "lat": 29.7239, "lon": -98.6946, "elev": 1385, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "K5C1"}, {"id": "KHYI", "faa": "HYI", "name": "San Marcos Regional Airport", "lat": 29.8927, "lon": -97.863, "elev": 597, "iaps": ["ILS OR LOC RWY 13", "RNAV (GPS) RWY 08", "RNAV (GPS) RWY 13", "RNAV (GPS) RWY 17", "RNAV (GPS) RWY 26", "RNAV (GPS) RWY 31", "RNAV (GPS) RWY 35"], "metar": "KHYI"}, {"id": "KSAT", "faa": "SAT", "name": "San Antonio International Airport", "lat": 29.5337, "lon": -98.4698, "elev": 809, "iaps": ["ILS OR LOC RWY 04", "ILS OR LOC RWY 13R", "ILS OR LOC RWY 31L", "ILS RWY 13R (CAT II)", "RNAV (RNP) X RWY 22", "RNAV (RNP) Z RWY 04", "RNAV (RNP) Z RWY 13R", "RNAV (RNP) Z RWY 22", "RNAV (RNP) Z RWY 31L", "RNAV (GPS) Y RWY 04", "RNAV (GPS) Y RWY 13R", "RNAV (GPS) Y RWY 22", "RNAV (GPS) Y RWY 31L"], "metar": "KSAT"}, {"id": "KCVB", "faa": "CVB", "name": "Castroville Municipal Airport", "lat": 29.3419, "lon": -98.8509, "elev": 771, "iaps": ["RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "KCVB"}, {"id": "KHDO", "faa": "HDO", "name": "South Texas Regional Airport at Hondo", "lat": 29.3595, "lon": -99.1767, "elev": 930, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KHDO"}, {"id": "KSSF", "faa": "SSF", "name": "Stinson Municipal Airport", "lat": 29.337, "lon": -98.4711, "elev": 577, "iaps": ["RNAV (GPS) RWY 28", "RNAV (GPS) RWY 32", "VOR RWY 32"], "metar": "KSSF"}, {"id": "KBAZ", "faa": "BAZ", "name": "New Braunfels National Airport", "lat": 29.7045, "lon": -98.0422, "elev": 651, "iaps": ["RNAV (GPS) RWY 13", "RNAV (GPS) RWY 17", "RNAV (GPS) RWY 31", "RNAV (GPS) RWY 35", "VOR/DME-A"], "metar": "KBAZ"}, {"id": "3T5", "faa": "3T5", "name": "Fayette Regional Air Center Airport", "lat": 29.908, "lon": -96.95, "elev": 324, "iaps": ["RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "3T5"}, {"id": "K84R", "faa": "84R", "name": "Smithville Crawford Municipal Airport", "lat": 30.02816, "lon": -97.16703, "elev": 323, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "K84R"}, {"id": "KELA", "faa": "ELA", "name": "Eagle Lake Airport", "lat": 29.6006, "lon": -96.3219, "elev": 184, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KELA"}, {"id": "T85", "faa": "T85", "name": "Yoakum Municipal Airport", "lat": 29.3132, "lon": -97.1384, "elev": 365, "iaps": ["RNAV (GPS) RWY 31"], "metar": "T85"}, {"id": "KPEZ", "faa": "PEZ", "name": "Pleasanton Municipal Airport", "lat": 28.9542, "lon": -98.52, "elev": 430, "iaps": ["RNAV (GPS) RWY 34"], "metar": "KPEZ"}, {"id": "KVCT", "faa": "VCT", "name": "Victoria Regional Airport", "lat": 28.8526, "lon": -96.9185, "elev": 115, "iaps": ["ILS OR LOC RWY 13", "RNAV (GPS) RWY 13", "RNAV (GPS) RWY 31", "VOR RWY 13", "VOR RWY 31"], "metar": "KVCT"}, {"id": "K50R", "faa": "50R", "name": "Lockhart Municipal Airport", "lat": 29.8503, "lon": -97.6724, "elev": 532, "iaps": ["RNAV (GPS) RWY 18", "RNAV (GPS) RWY 36"], "metar": "K50R"}, {"id": "KARM", "faa": "ARM", "name": "Wharton Regional Airport", "lat": 29.2543, "lon": -96.1544, "elev": 100, "iaps": ["RNAV (GPS) RWY 14", "RNAV (GPS) RWY 32"], "metar": "KARM"}, {"id": "K26R", "faa": "26R", "name": "Jackson County Airport", "lat": 29.001, "lon": -96.582, "elev": 61, "iaps": ["RNAV (GPS) RWY 15", "RNAV (GPS) RWY 33"], "metar": "K26R"}, {"id": "KAUS", "faa": "AUS", "name": "Austin Bergstrom International Airport", "lat": 30.19753, "lon": -97.66201, "elev": 542, "iaps": ["ILS OR LOC RWY 18L", "ILS OR LOC RWY 18R", "ILS OR LOC RWY 36L", "ILS OR LOC RWY 36R", "ILS RWY 18L (SA CAT I)", "ILS RWY 36R (SA CAT I - II)", "ILS RWY 18L (CAT II - III)", "RNAV (RNP) Z RWY 18L", "RNAV (RNP) Z RWY 18R", "RNAV (RNP) Z RWY 36L", "RNAV (RNP) Z RWY 36R", "RNAV (GPS) Y RWY 18L", "RNAV (GPS) Y RWY 18R", "RNAV (GPS) Y RWY 36L", "RNAV (GPS) Y RWY 36R"], "metar": "KAUS"}, {"id": "KBYY", "faa": "BYY", "name": "Bay City Regional Airport", "lat": 28.9733, "lon": -95.8635, "elev": 45, "iaps": ["RNAV (GPS) RWY 13", "RNAV (GPS) RWY 31", "VOR-A"], "metar": "KBYY"}, {"id": "KBEA", "faa": "BEA", "name": "Beeville Municipal Airport", "lat": 28.3619, "lon": -97.791, "elev": 268, "iaps": ["RNAV (GPS) RWY 12", "RNAV (GPS) RWY 30"], "metar": "KBEA"}, {"id": "KTX2", "faa": "TX2", "name": "Chase Field Industrial Airport", "lat": 28.36244, "lon": -97.66192, "elev": 190, "iaps": ["RNAV (GPS) RWY 13", "RNAV (GPS) RWY 31"], "metar": "KTX2"}, {"id": "KCPT", "faa": "CPT", "name": "Cleburne Regional Airport", "lat": 32.3538, "lon": -97.4337, "elev": 854, "iaps": ["RNAV (GPS) RWY 15", "RNAV (GPS) RWY 33", "LOC RWY 15"], "metar": "KCPT"}, {"id": "KMKN", "faa": "MKN", "name": "Comanche County City Airport", "lat": 31.9168, "lon": -98.6003, "elev": 1385, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KMKN"}, {"id": "KCRS", "faa": "CRS", "name": "C David Campbell Field Corsicana Municipal Airport", "lat": 32.0281, "lon": -96.4006, "elev": 449, "iaps": ["RNAV (GPS) RWY 14", "RNAV (GPS) RWY 32", "VOR/DME-A"], "metar": "KCRS"}, {"id": "KDKR", "faa": "DKR", "name": "Houston County Airport", "lat": 31.307, "lon": -95.4038, "elev": 348, "iaps": ["RNAV (GPS) RWY 02", "RNAV (GPS) RWY 20"], "metar": "KDKR"}, {"id": "K23R", "faa": "23R", "name": "Devine Municipal Airport", "lat": 29.1384, "lon": -98.9419, "elev": 703, "iaps": ["RNAV (GPS) RWY 35", "NDB RWY 35"], "metar": "K23R"}, {"id": "KF41", "faa": "F41", "name": "Ennis Municipal Airport", "lat": 32.3297, "lon": -96.6639, "elev": 500, "iaps": ["RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "KF41"}, {"id": "KGDJ", "faa": "GDJ", "name": "Granbury Regional Airport", "lat": 32.44222, "lon": -97.82444, "elev": 835, "iaps": ["RNAV (GPS) RWY 01", "RNAV (GPS) RWY 19"], "metar": "KGDJ"}, {"id": "KMNZ", "faa": "MNZ", "name": "Hamilton Municipal Airport", "lat": 31.6659, "lon": -98.1486, "elev": 1299, "iaps": ["RNAV (GPS) RWY 18", "RNAV (GPS) RWY 36"], "metar": "KMNZ"}, {"id": "KCXO", "faa": "CXO", "name": "Conroe-North Houston Regional Airport", "lat": 30.3518, "lon": -95.4145, "elev": 245, "iaps": ["ILS OR LOC RWY 14", "RNAV (GPS) RWY 01", "RNAV (GPS) RWY 14", "RNAV (GPS) RWY 19", "RNAV (GPS) RWY 32", "NDB RWY 14"], "metar": "KCXO"}, {"id": "KDWH", "faa": "DWH", "name": "David Wayne Hooks Memorial Airport", "lat": 30.0618, "lon": -95.5528, "elev": 152, "iaps": ["RNAV (GPS) RWY 17R", "RNAV (GPS) RWY 35L", "LOC RWY 17R"], "metar": "KDWH"}, {"id": "KTME", "faa": "TME", "name": "Houston Executive Airport", "lat": 29.8072, "lon": -95.8979, "elev": 166, "iaps": ["RNAV (GPS) RWY 18", "RNAV (GPS) RWY 36"], "metar": "KTME"}, {"id": "KAXH", "faa": "AXH", "name": "Houston Southwest Airport", "lat": 29.5061, "lon": -95.4769, "elev": 68, "iaps": ["RNAV (GPS) RWY 09", "RNAV (GPS) RWY 27", "LOC RWY 09"], "metar": "KAXH"}, {"id": "KSGR", "faa": "SGR", "name": "Sugar Land Regional Airport", "lat": 29.6223, "lon": -95.6565, "elev": 82, "iaps": ["ILS OR LOC RWY 35", "RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KSGR"}, {"id": "KIWS", "faa": "IWS", "name": "West Houston Airport", "lat": 29.8182, "lon": -95.6726, "elev": 111, "iaps": ["RNAV (GPS) RWY 15", "RNAV (GPS) RWY 33"], "metar": "KIWS"}, {"id": "KJCT", "faa": "JCT", "name": "Kimble County Airport", "lat": 30.5113, "lon": -99.7635, "elev": 1749, "iaps": ["RNAV (GPS) RWY 17", "VOR-A"], "metar": "KJCT"}, {"id": "2R9", "faa": "2R9", "name": "Kenedy Regional Airport", "lat": 28.825, "lon": -97.8656, "elev": 289, "iaps": ["RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "2R9"}, {"id": "KRYW", "faa": "RYW", "name": "Lago Vista Texas Rusty Allen Airport", "lat": 30.4986, "lon": -97.9695, "elev": 1231, "iaps": ["RNAV (GPS) RWY 15"], "metar": "KRYW"}, {"id": "K3R9", "faa": "3R9", "name": "Lakeway Airpark", "lat": 30.3575, "lon": -97.9945, "elev": 909, "iaps": ["RNAV (GPS) RWY 16"], "metar": "K3R9"}, {"id": "KPSX", "faa": "PSX", "name": "Palacios Municipal Airport", "lat": 28.7275, "lon": -96.251, "elev": 14, "iaps": ["RNAV (GPS) RWY 13", "VOR RWY 13"], "metar": "KPSX"}, {"id": "KT30", "faa": "T30", "name": "Mc Kinley Field", "lat": 28.8223, "lon": -99.109, "elev": 586, "iaps": ["VOR/DME OR GPS-A"], "metar": "KT30"}, {"id": "KPKV", "faa": "PKV", "name": "Calhoun County Airport", "lat": 28.654, "lon": -96.6813, "elev": 32, "iaps": ["RNAV (GPS) RWY 14", "RNAV (GPS) RWY 32", "VOR/DME-A"], "metar": "KPKV"}, {"id": "KSEP", "faa": "SEP", "name": "Stephenville Clark Regional Airport", "lat": 32.2153, "lon": -98.1777, "elev": 1321, "iaps": ["RNAV (GPS) RWY 14", "RNAV (GPS) RWY 32"], "metar": "KSEP"}, {"id": "KT74", "faa": "T74", "name": "Taylor Municipal Airport", "lat": 30.5726, "lon": -97.4432, "elev": 600, "iaps": ["RNAV (GPS) RWY 17", "VOR RWY 17"], "metar": "KT74"}], ST={"K1T8":[29.739,-98.451,1080],"KTX2":[28.362,-97.662,190],"K2H5":[29.499,-95.898,105],"K2KL":[30.599,-98.409,854],"K73F":[31.624,-97.022,455],"KNGT":[28.616,-97.616,324],"K9R5":[27.888,-97.349,40],"K00R":[30.686,-95.018,151],"K11R":[30.219,-96.374,307],"K20R":[28.698,-99.818,608],"K23R":[29.138,-98.942,703],"K24R":[28.685,-99.189,542],"K26R":[29.001,-96.582,61],"K27R":[30.862,-100.611,2448],"K33R":[31.085,-95.164,340],"K34R":[29.39,-96.956,278],"K3R9":[30.358,-97.994,909],"K49R":[29.746,-99.761,1640],"K4T2":[32.977,-97.488,688],"K50R":[29.85,-97.672,532],"K51R":[30.913,-95.952,287],"K52F":[33.052,-97.232,643],"K54T":[29.762,-94.846,30],"K5C1":[29.724,-98.695,1385],"K60R":[30.372,-96.113,228],"K76F":[32.681,-95.984,518],"K77F":[31.947,-99.986,1871],"K81R":[31.235,-98.717,1249],"K84R":[30.028,-97.167,323],"K8T6":[28.363,-98.117,129],"K8T8":[29.51,-98.798,1040],"K9F9":[32.629,-97.354,760],"KABI":[32.411,-99.682,1791],"KACT":[31.611,-97.23,516],"KADS":[32.969,-96.836,644],"KAFW":[32.99,-97.319,722],"KALI":[27.741,-98.027,178],"KAQO":[30.784,-98.662,1102],"KARM":[29.254,-96.154,100],"KAUS":[30.198,-97.662,542],"KAXH":[29.506,-95.477,68],"KBAZ":[29.704,-98.042,651],"KBBD":[31.179,-99.325,1827],"KBEA":[28.362,-97.791,268],"KBKD":[32.719,-98.891,1284],"KBMQ":[30.739,-98.239,1284],"KBWD":[31.794,-98.956,1387],"KBYY":[28.973,-95.864,45],"KCFD":[30.716,-96.331,367],"KCLL":[30.589,-96.364,320],"KCNW":[31.641,-97.073,470],"KCOM":[31.841,-99.404,1697],"KCOT":[28.457,-99.22,474],"KCPT":[32.354,-97.434,854],"KCRP":[27.77,-97.501,44],"KCRS":[32.028,-96.401,449],"KCVB":[29.342,-98.851,771],"KCXO":[30.352,-95.414,245],"KCZT":[28.522,-99.824,599],"KDAL":[32.845,-96.848,487],"KDFW":[32.897,-97.038,607],"KDKR":[31.307,-95.404,348],"KDTO":[33.202,-97.198,643],"KDWH":[30.062,-95.553,152],"KDYS":[32.421,-99.855,1789],"KDZB":[30.527,-98.359,1093],"KECU":[29.947,-100.174,2372],"KEDC":[30.398,-97.567,620],"KEFD":[29.607,-95.159,32],"KELA":[29.601,-96.322,184],"KERV":[29.977,-99.086,1617],"KETN":[32.414,-98.81,1464],"KF35":[32.923,-98.436,1008],"KF41":[32.33,-96.664,500],"KFTW":[32.82,-97.361,710],"KFWS":[32.565,-97.308,700],"KGDJ":[32.442,-97.824,835],"KGKY":[32.664,-97.094,628],"KGLS":[29.265,-94.86,6],"KGOP":[31.421,-97.797,905],"KGPM":[32.699,-97.047,588],"KGRK":[31.067,-97.829,1015],"KGTU":[30.678,-97.679,790],"KGYB":[30.169,-96.98,485],"KGZN":[32.367,-99.024,1711],"KHDO":[29.36,-99.177,930],"KHOU":[29.645,-95.277,46],"KHPY":[29.786,-94.953,34],"KHQZ":[32.747,-96.53,447],"KHYI":[29.893,-97.863,597],"KIAH":[29.984,-95.341,97],"KILE":[31.086,-97.687,848],"KINJ":[32.084,-97.097,686],"KIWS":[29.818,-95.673,111],"KJCT":[30.511,-99.763,1749],"KJSO":[31.869,-95.217,677],"KJWY":[32.459,-96.912,713],"KLBX":[29.109,-95.462,25],"KLFK":[31.234,-94.75,296],"KLHB":[30.872,-96.622,285],"KLNC":[32.578,-96.717,501],"KLVJ":[29.521,-95.242,44],"KLXY":[31.64,-96.515,544],"KLZZ":[31.106,-98.196,1215],"KMKN":[31.917,-98.6,1385],"KMNZ":[31.666,-98.149,1299],"KMWL":[32.782,-98.06,974],"KNFW":[32.769,-97.441,650],"KNGP":[27.693,-97.291,18],"KNGW":[27.704,-97.441,30],"KNOG":[27.901,-98.052,257],"KNWL":[27.635,-97.312,25],"KOCH":[31.578,-94.71,355],"KPEZ":[28.954,-98.52,430],"KPKV":[28.654,-96.681,32],"KPSN":[31.78,-95.706,423],"KPSX":[28.728,-96.251,14],"KPWG":[31.485,-97.316,592],"KRAS":[27.812,-97.089,5],"KRBD":[32.681,-96.868,660],"KRBO":[27.778,-97.69,79],"KRCK":[30.632,-96.99,474],"KRFG":[28.294,-97.323,56],"KRKP":[28.087,-97.045,24],"KRND":[29.53,-98.279,761],"KRWV":[30.515,-96.704,391],"KRYW":[30.499,-97.969,1231],"KSAT":[29.534,-98.47,809],"KSEP":[32.215,-98.178,1321],"KSEQ":[29.564,-97.903,525],"KSGR":[29.622,-95.657,82],"KSJT":[31.358,-100.496,1919],"KSKF":[29.384,-98.581,691],"KSOA":[30.586,-100.649,2140],"KSSF":[29.337,-98.471,577],"KT15":[31.341,-96.852,411],"KT19":[27.884,-98.6,564],"KT30":[28.822,-99.109,586],"KT35":[30.879,-96.971,402],"KT41":[29.669,-95.064,25],"KT50":[30.932,-99.809,1930],"KT54":[29.523,-95.777,94],"KT67":[32.931,-97.412,855],"KT74":[30.573,-97.443,600],"KT78":[30.078,-94.699,70],"KT82":[30.243,-98.909,1695],"KT92":[30.732,-99.184,1502],"KTFP":[27.913,-97.212,18],"KTME":[29.807,-95.898,166],"KTPL":[31.152,-97.408,682],"KTRL":[32.709,-96.267,474],"KTYR":[32.354,-95.402,544],"KUTS":[30.747,-95.587,363],"KUVA":[29.211,-99.744,942],"KVCT":[28.853,-96.919,115],"KWEA":[32.746,-97.682,990],"KXBP":[33.175,-97.828,852],"KT13":[32.482,-96.686,474],"KXA0":[33.148,-97.28,685]};
-const EQ=[["gps","IFR GPS",1],["waas","WAAS",1],["vor","VOR",0],["loc","LOC",1],["gs","GS (ILS)",1],["dme","DME",0],["adf","ADF",0]];
-const $=id=>document.getElementById(id), R=Math.PI/180;
-const nm=(a,b,c,d)=>{const p1=a*R,p2=c*R,dl=(d-b)*R;return 3440.065*2*Math.asin(Math.sqrt(Math.sin((p2-p1)/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2))};
-const crs=(a,b,c,d)=>{const p1=a*R,p2=c*R,dl=(d-b)*R;return (Math.atan2(Math.sin(dl)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl))/R+360)%360};
+const C=IFRCore.init([{"id": "KEDC", "faa": "EDC", "name": "Austin Executive Airport", "lat": 30.39805, "lon": -97.56691, "elev": 620, "iaps": ["RNAV (GPS) RWY 13", "RNAV (GPS) RWY 31"], "metar": "KEDC"}, {"id": "KLZZ", "faa": "LZZ", "name": "Lampasas Airport", "lat": 31.1062, "lon": -98.1959, "elev": 1215, "iaps": ["RNAV (GPS) RWY 34", "VOR-A"], "metar": "KLZZ"}, {"id": "KCLL", "faa": "CLL", "name": "Easterwood Field", "lat": 30.5886, "lon": -96.3638, "elev": 320, "iaps": ["ILS OR LOC RWY 35", "RNAV (GPS) RWY 11", "RNAV (GPS) RWY 17", "RNAV (GPS) RWY 29", "RNAV (GPS) RWY 35", "LOC BC RWY 17", "VOR RWY 29", "VOR OR TACAN RWY 11"], "metar": "KCLL"}, {"id": "KACT", "faa": "ACT", "name": "Waco Regional Airport", "lat": 31.6113, "lon": -97.2305, "elev": 516, "iaps": ["ILS OR LOC RWY 19", "RNAV (GPS) RWY 01", "RNAV (GPS) RWY 14", "RNAV (GPS) RWY 19", "RNAV (GPS) RWY 32", "VOR/DME RWY 32", "VOR RWY 14"], "metar": "KACT"}, {"id": "KCFD", "faa": "CFD", "name": "Coulter Field", "lat": 30.7157, "lon": -96.3314, "elev": 367, "iaps": ["RNAV (GPS) RWY 15", "RNAV (GPS) RWY 33"], "metar": "KCFD"}, {"id": "K60R", "faa": "60R", "name": "Navasota Municipal Airport", "lat": 30.3719, "lon": -96.1133, "elev": 228, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "K60R"}, {"id": "KLHB", "faa": "LHB", "name": "Hearne Municipal Airport", "lat": 30.8718, "lon": -96.6222, "elev": 285, "iaps": ["RNAV (GPS) RWY 18", "RNAV (GPS) RWY 36"], "metar": "KLHB"}, {"id": "K11R", "faa": "11R", "name": "Brenham Municipal Airport", "lat": 30.219, "lon": -96.3743, "elev": 307, "iaps": ["RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "K11R"}, {"id": "KCNW", "faa": "CNW", "name": "TSTC Waco Airport", "lat": 31.64113, "lon": -97.07334, "elev": 470, "iaps": ["ILS OR LOC RWY 17L", "RNAV (GPS) RWY 17L", "RNAV (GPS) RWY 35R"], "metar": "KCNW"}, {"id": "KPWG", "faa": "PWG", "name": "McGregor Executive Airport", "lat": 31.4849, "lon": -97.3165, "elev": 592, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35", "VOR RWY 17"], "metar": "KPWG"}, {"id": "K51R", "faa": "51R", "name": "Madisonville Municipal Airport", "lat": 30.9128, "lon": -95.952, "elev": 287, "iaps": ["RNAV (GPS) RWY 01", "RNAV (GPS) RWY 19"], "metar": "K51R"}, {"id": "KINJ", "faa": "INJ", "name": "Hillsboro Municipal Airport", "lat": 32.0835, "lon": -97.0972, "elev": 686, "iaps": ["RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "KINJ"}, {"id": "KLXY", "faa": "LXY", "name": "Mexia Limestone County Airport", "lat": 31.6398, "lon": -96.5147, "elev": 544, "iaps": ["RNAV (GPS) RWY 36"], "metar": "KLXY"}, {"id": "K81R", "faa": "81R", "name": "San Saba County Municipal Airport", "lat": 31.2352, "lon": -98.717, "elev": 1249, "iaps": ["RNAV (GPS) RWY 13", "RNAV (GPS) RWY 31"], "metar": "K81R"}, {"id": "KRWV", "faa": "RWV", "name": "Caldwell Municipal Airport", "lat": 30.5155, "lon": -96.7041, "elev": 391, "iaps": ["RNAV (GPS) RWY 15", "RNAV (GPS) RWY 33"], "metar": "KRWV"}, {"id": "KTPL", "faa": "TPL", "name": "Draughon Miller Central Texas Regional Airport", "lat": 31.1525, "lon": -97.4078, "elev": 682, "iaps": ["ILS OR LOC RWY 16", "RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "KTPL"}, {"id": "KGRK", "faa": "GRK", "name": "Killeen Regional Airport / Robert Gray Army Airfield", "lat": 31.0672, "lon": -97.8289, "elev": 1015, "iaps": ["ILS OR LOC RWY 15", "ILS OR LOC RWY 33", "RNAV (GPS) RWY 15", "RNAV (GPS) RWY 33", "VOR RWY 15", "VOR-A"], "metar": "KGRK"}, {"id": "KILE", "faa": "ILE", "name": "Skylark Field", "lat": 31.0858, "lon": -97.6865, "elev": 848, "iaps": ["RNAV (GPS) RWY 01", "LOC RWY 01", "VOR-A"], "metar": "KILE"}, {"id": "KBMQ", "faa": "BMQ", "name": "Burnet Municipal Airport/Kate Craddock Field", "lat": 30.7389, "lon": -98.2386, "elev": 1284, "iaps": ["RNAV (GPS) RWY 01", "RNAV (GPS) RWY 19"], "metar": "KBMQ"}, {"id": "KAQO", "faa": "AQO", "name": "Llano Municipal Airport", "lat": 30.7837, "lon": -98.662, "elev": 1102, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KAQO"}, {"id": "KBWD", "faa": "BWD", "name": "Brownwood Regional Airport", "lat": 31.7936, "lon": -98.9565, "elev": 1387, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35", "LOC RWY 17", "VOR RWY 17", "VOR RWY 35"], "metar": "KBWD"}, {"id": "KUTS", "faa": "UTS", "name": "Huntsville Regional Airport", "lat": 30.7469, "lon": -95.5872, "elev": 363, "iaps": ["RNAV (GPS) RWY 18", "VOR/DME-A"], "metar": "KUTS"}, {"id": "KT82", "faa": "T82", "name": "Gillespie County Airport", "lat": 30.2432, "lon": -98.9092, "elev": 1695, "iaps": ["RNAV (GPS) RWY 14", "RNAV (GPS) RWY 32", "VOR/DME-A"], "metar": "KT82"}, {"id": "KT92", "faa": "T92", "name": "Mason County Airport", "lat": 30.7322, "lon": -99.1843, "elev": 1502, "iaps": ["RNAV (GPS) RWY 18", "RNAV (GPS) RWY 36"], "metar": "KT92"}, {"id": "KGYB", "faa": "GYB", "name": "Giddings-Lee County Airport", "lat": 30.1693, "lon": -96.98, "elev": 485, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KGYB"}, {"id": "KBBD", "faa": "BBD", "name": "Curtis Field", "lat": 31.17893, "lon": -99.32473, "elev": 1827, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KBBD"}, {"id": "KGTU", "faa": "GTU", "name": "Georgetown Executive Airport at Johnny Gantt Field", "lat": 30.67754, "lon": -97.67852, "elev": 790, "iaps": ["RNAV (GPS) RWY 11", "RNAV (GPS) RWY 18", "RNAV (GPS) RWY 29", "RNAV (GPS) RWY 36"], "metar": "KGTU"}, {"id": "KERV", "faa": "ERV", "name": "Kerrville / Kerr County Airport at Louis Schreiner Field", "lat": 29.9767, "lon": -99.0857, "elev": 1617, "iaps": ["RNAV (GPS) RWY 12", "RNAV (GPS) RWY 30", "LOC RWY 30", "VOR-A"], "metar": "KERV"}, {"id": "K5C1", "faa": "5C1", "name": "Boerne Stage Field", "lat": 29.7239, "lon": -98.6946, "elev": 1385, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "K5C1"}, {"id": "KHYI", "faa": "HYI", "name": "San Marcos Regional Airport", "lat": 29.8927, "lon": -97.863, "elev": 597, "iaps": ["ILS OR LOC RWY 13", "RNAV (GPS) RWY 08", "RNAV (GPS) RWY 13", "RNAV (GPS) RWY 17", "RNAV (GPS) RWY 26", "RNAV (GPS) RWY 31", "RNAV (GPS) RWY 35"], "metar": "KHYI"}, {"id": "KSAT", "faa": "SAT", "name": "San Antonio International Airport", "lat": 29.5337, "lon": -98.4698, "elev": 809, "iaps": ["ILS OR LOC RWY 04", "ILS OR LOC RWY 13R", "ILS OR LOC RWY 31L", "ILS RWY 13R (CAT II)", "RNAV (RNP) X RWY 22", "RNAV (RNP) Z RWY 04", "RNAV (RNP) Z RWY 13R", "RNAV (RNP) Z RWY 22", "RNAV (RNP) Z RWY 31L", "RNAV (GPS) Y RWY 04", "RNAV (GPS) Y RWY 13R", "RNAV (GPS) Y RWY 22", "RNAV (GPS) Y RWY 31L"], "metar": "KSAT"}, {"id": "KCVB", "faa": "CVB", "name": "Castroville Municipal Airport", "lat": 29.3419, "lon": -98.8509, "elev": 771, "iaps": ["RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "KCVB"}, {"id": "KHDO", "faa": "HDO", "name": "South Texas Regional Airport at Hondo", "lat": 29.3595, "lon": -99.1767, "elev": 930, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KHDO"}, {"id": "KSSF", "faa": "SSF", "name": "Stinson Municipal Airport", "lat": 29.337, "lon": -98.4711, "elev": 577, "iaps": ["RNAV (GPS) RWY 28", "RNAV (GPS) RWY 32", "VOR RWY 32"], "metar": "KSSF"}, {"id": "KBAZ", "faa": "BAZ", "name": "New Braunfels National Airport", "lat": 29.7045, "lon": -98.0422, "elev": 651, "iaps": ["RNAV (GPS) RWY 13", "RNAV (GPS) RWY 17", "RNAV (GPS) RWY 31", "RNAV (GPS) RWY 35", "VOR/DME-A"], "metar": "KBAZ"}, {"id": "3T5", "faa": "3T5", "name": "Fayette Regional Air Center Airport", "lat": 29.908, "lon": -96.95, "elev": 324, "iaps": ["RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "3T5"}, {"id": "K84R", "faa": "84R", "name": "Smithville Crawford Municipal Airport", "lat": 30.02816, "lon": -97.16703, "elev": 323, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "K84R"}, {"id": "KELA", "faa": "ELA", "name": "Eagle Lake Airport", "lat": 29.6006, "lon": -96.3219, "elev": 184, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KELA"}, {"id": "T85", "faa": "T85", "name": "Yoakum Municipal Airport", "lat": 29.3132, "lon": -97.1384, "elev": 365, "iaps": ["RNAV (GPS) RWY 31"], "metar": "T85"}, {"id": "KPEZ", "faa": "PEZ", "name": "Pleasanton Municipal Airport", "lat": 28.9542, "lon": -98.52, "elev": 430, "iaps": ["RNAV (GPS) RWY 34"], "metar": "KPEZ"}, {"id": "KVCT", "faa": "VCT", "name": "Victoria Regional Airport", "lat": 28.8526, "lon": -96.9185, "elev": 115, "iaps": ["ILS OR LOC RWY 13", "RNAV (GPS) RWY 13", "RNAV (GPS) RWY 31", "VOR RWY 13", "VOR RWY 31"], "metar": "KVCT"}, {"id": "K50R", "faa": "50R", "name": "Lockhart Municipal Airport", "lat": 29.8503, "lon": -97.6724, "elev": 532, "iaps": ["RNAV (GPS) RWY 18", "RNAV (GPS) RWY 36"], "metar": "K50R"}, {"id": "KARM", "faa": "ARM", "name": "Wharton Regional Airport", "lat": 29.2543, "lon": -96.1544, "elev": 100, "iaps": ["RNAV (GPS) RWY 14", "RNAV (GPS) RWY 32"], "metar": "KARM"}, {"id": "K26R", "faa": "26R", "name": "Jackson County Airport", "lat": 29.001, "lon": -96.582, "elev": 61, "iaps": ["RNAV (GPS) RWY 15", "RNAV (GPS) RWY 33"], "metar": "K26R"}, {"id": "KAUS", "faa": "AUS", "name": "Austin Bergstrom International Airport", "lat": 30.19753, "lon": -97.66201, "elev": 542, "iaps": ["ILS OR LOC RWY 18L", "ILS OR LOC RWY 18R", "ILS OR LOC RWY 36L", "ILS OR LOC RWY 36R", "ILS RWY 18L (SA CAT I)", "ILS RWY 36R (SA CAT I - II)", "ILS RWY 18L (CAT II - III)", "RNAV (RNP) Z RWY 18L", "RNAV (RNP) Z RWY 18R", "RNAV (RNP) Z RWY 36L", "RNAV (RNP) Z RWY 36R", "RNAV (GPS) Y RWY 18L", "RNAV (GPS) Y RWY 18R", "RNAV (GPS) Y RWY 36L", "RNAV (GPS) Y RWY 36R"], "metar": "KAUS"}, {"id": "KBYY", "faa": "BYY", "name": "Bay City Regional Airport", "lat": 28.9733, "lon": -95.8635, "elev": 45, "iaps": ["RNAV (GPS) RWY 13", "RNAV (GPS) RWY 31", "VOR-A"], "metar": "KBYY"}, {"id": "KBEA", "faa": "BEA", "name": "Beeville Municipal Airport", "lat": 28.3619, "lon": -97.791, "elev": 268, "iaps": ["RNAV (GPS) RWY 12", "RNAV (GPS) RWY 30"], "metar": "KBEA"}, {"id": "KTX2", "faa": "TX2", "name": "Chase Field Industrial Airport", "lat": 28.36244, "lon": -97.66192, "elev": 190, "iaps": ["RNAV (GPS) RWY 13", "RNAV (GPS) RWY 31"], "metar": "KTX2"}, {"id": "KCPT", "faa": "CPT", "name": "Cleburne Regional Airport", "lat": 32.3538, "lon": -97.4337, "elev": 854, "iaps": ["RNAV (GPS) RWY 15", "RNAV (GPS) RWY 33", "LOC RWY 15"], "metar": "KCPT"}, {"id": "KMKN", "faa": "MKN", "name": "Comanche County City Airport", "lat": 31.9168, "lon": -98.6003, "elev": 1385, "iaps": ["RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KMKN"}, {"id": "KCRS", "faa": "CRS", "name": "C David Campbell Field Corsicana Municipal Airport", "lat": 32.0281, "lon": -96.4006, "elev": 449, "iaps": ["RNAV (GPS) RWY 14", "RNAV (GPS) RWY 32", "VOR/DME-A"], "metar": "KCRS"}, {"id": "KDKR", "faa": "DKR", "name": "Houston County Airport", "lat": 31.307, "lon": -95.4038, "elev": 348, "iaps": ["RNAV (GPS) RWY 02", "RNAV (GPS) RWY 20"], "metar": "KDKR"}, {"id": "K23R", "faa": "23R", "name": "Devine Municipal Airport", "lat": 29.1384, "lon": -98.9419, "elev": 703, "iaps": ["RNAV (GPS) RWY 35", "NDB RWY 35"], "metar": "K23R"}, {"id": "KF41", "faa": "F41", "name": "Ennis Municipal Airport", "lat": 32.3297, "lon": -96.6639, "elev": 500, "iaps": ["RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "KF41"}, {"id": "KGDJ", "faa": "GDJ", "name": "Granbury Regional Airport", "lat": 32.44222, "lon": -97.82444, "elev": 835, "iaps": ["RNAV (GPS) RWY 01", "RNAV (GPS) RWY 19"], "metar": "KGDJ"}, {"id": "KMNZ", "faa": "MNZ", "name": "Hamilton Municipal Airport", "lat": 31.6659, "lon": -98.1486, "elev": 1299, "iaps": ["RNAV (GPS) RWY 18", "RNAV (GPS) RWY 36"], "metar": "KMNZ"}, {"id": "KCXO", "faa": "CXO", "name": "Conroe-North Houston Regional Airport", "lat": 30.3518, "lon": -95.4145, "elev": 245, "iaps": ["ILS OR LOC RWY 14", "RNAV (GPS) RWY 01", "RNAV (GPS) RWY 14", "RNAV (GPS) RWY 19", "RNAV (GPS) RWY 32", "NDB RWY 14"], "metar": "KCXO"}, {"id": "KDWH", "faa": "DWH", "name": "David Wayne Hooks Memorial Airport", "lat": 30.0618, "lon": -95.5528, "elev": 152, "iaps": ["RNAV (GPS) RWY 17R", "RNAV (GPS) RWY 35L", "LOC RWY 17R"], "metar": "KDWH"}, {"id": "KTME", "faa": "TME", "name": "Houston Executive Airport", "lat": 29.8072, "lon": -95.8979, "elev": 166, "iaps": ["RNAV (GPS) RWY 18", "RNAV (GPS) RWY 36"], "metar": "KTME"}, {"id": "KAXH", "faa": "AXH", "name": "Houston Southwest Airport", "lat": 29.5061, "lon": -95.4769, "elev": 68, "iaps": ["RNAV (GPS) RWY 09", "RNAV (GPS) RWY 27", "LOC RWY 09"], "metar": "KAXH"}, {"id": "KSGR", "faa": "SGR", "name": "Sugar Land Regional Airport", "lat": 29.6223, "lon": -95.6565, "elev": 82, "iaps": ["ILS OR LOC RWY 35", "RNAV (GPS) RWY 17", "RNAV (GPS) RWY 35"], "metar": "KSGR"}, {"id": "KIWS", "faa": "IWS", "name": "West Houston Airport", "lat": 29.8182, "lon": -95.6726, "elev": 111, "iaps": ["RNAV (GPS) RWY 15", "RNAV (GPS) RWY 33"], "metar": "KIWS"}, {"id": "KJCT", "faa": "JCT", "name": "Kimble County Airport", "lat": 30.5113, "lon": -99.7635, "elev": 1749, "iaps": ["RNAV (GPS) RWY 17", "VOR-A"], "metar": "KJCT"}, {"id": "2R9", "faa": "2R9", "name": "Kenedy Regional Airport", "lat": 28.825, "lon": -97.8656, "elev": 289, "iaps": ["RNAV (GPS) RWY 16", "RNAV (GPS) RWY 34"], "metar": "2R9"}, {"id": "KRYW", "faa": "RYW", "name": "Lago Vista Texas Rusty Allen Airport", "lat": 30.4986, "lon": -97.9695, "elev": 1231, "iaps": ["RNAV (GPS) RWY 15"], "metar": "KRYW"}, {"id": "K3R9", "faa": "3R9", "name": "Lakeway Airpark", "lat": 30.3575, "lon": -97.9945, "elev": 909, "iaps": ["RNAV (GPS) RWY 16"], "metar": "K3R9"}, {"id": "KPSX", "faa": "PSX", "name": "Palacios Municipal Airport", "lat": 28.7275, "lon": -96.251, "elev": 14, "iaps": ["RNAV (GPS) RWY 13", "VOR RWY 13"], "metar": "KPSX"}, {"id": "KT30", "faa": "T30", "name": "Mc Kinley Field", "lat": 28.8223, "lon": -99.109, "elev": 586, "iaps": ["VOR/DME OR GPS-A"], "metar": "KT30"}, {"id": "KPKV", "faa": "PKV", "name": "Calhoun County Airport", "lat": 28.654, "lon": -96.6813, "elev": 32, "iaps": ["RNAV (GPS) RWY 14", "RNAV (GPS) RWY 32", "VOR/DME-A"], "metar": "KPKV"}, {"id": "KSEP", "faa": "SEP", "name": "Stephenville Clark Regional Airport", "lat": 32.2153, "lon": -98.1777, "elev": 1321, "iaps": ["RNAV (GPS) RWY 14", "RNAV (GPS) RWY 32"], "metar": "KSEP"}, {"id": "KT74", "faa": "T74", "name": "Taylor Municipal Airport", "lat": 30.5726, "lon": -97.4432, "elev": 600, "iaps": ["RNAV (GPS) RWY 17", "VOR RWY 17"], "metar": "KT74"}],{"K1T8":[29.739,-98.451,1080],"KTX2":[28.362,-97.662,190],"K2H5":[29.499,-95.898,105],"K2KL":[30.599,-98.409,854],"K73F":[31.624,-97.022,455],"KNGT":[28.616,-97.616,324],"K9R5":[27.888,-97.349,40],"K00R":[30.686,-95.018,151],"K11R":[30.219,-96.374,307],"K20R":[28.698,-99.818,608],"K23R":[29.138,-98.942,703],"K24R":[28.685,-99.189,542],"K26R":[29.001,-96.582,61],"K27R":[30.862,-100.611,2448],"K33R":[31.085,-95.164,340],"K34R":[29.39,-96.956,278],"K3R9":[30.358,-97.994,909],"K49R":[29.746,-99.761,1640],"K4T2":[32.977,-97.488,688],"K50R":[29.85,-97.672,532],"K51R":[30.913,-95.952,287],"K52F":[33.052,-97.232,643],"K54T":[29.762,-94.846,30],"K5C1":[29.724,-98.695,1385],"K60R":[30.372,-96.113,228],"K76F":[32.681,-95.984,518],"K77F":[31.947,-99.986,1871],"K81R":[31.235,-98.717,1249],"K84R":[30.028,-97.167,323],"K8T6":[28.363,-98.117,129],"K8T8":[29.51,-98.798,1040],"K9F9":[32.629,-97.354,760],"KABI":[32.411,-99.682,1791],"KACT":[31.611,-97.23,516],"KADS":[32.969,-96.836,644],"KAFW":[32.99,-97.319,722],"KALI":[27.741,-98.027,178],"KAQO":[30.784,-98.662,1102],"KARM":[29.254,-96.154,100],"KAUS":[30.198,-97.662,542],"KAXH":[29.506,-95.477,68],"KBAZ":[29.704,-98.042,651],"KBBD":[31.179,-99.325,1827],"KBEA":[28.362,-97.791,268],"KBKD":[32.719,-98.891,1284],"KBMQ":[30.739,-98.239,1284],"KBWD":[31.794,-98.956,1387],"KBYY":[28.973,-95.864,45],"KCFD":[30.716,-96.331,367],"KCLL":[30.589,-96.364,320],"KCNW":[31.641,-97.073,470],"KCOM":[31.841,-99.404,1697],"KCOT":[28.457,-99.22,474],"KCPT":[32.354,-97.434,854],"KCRP":[27.77,-97.501,44],"KCRS":[32.028,-96.401,449],"KCVB":[29.342,-98.851,771],"KCXO":[30.352,-95.414,245],"KCZT":[28.522,-99.824,599],"KDAL":[32.845,-96.848,487],"KDFW":[32.897,-97.038,607],"KDKR":[31.307,-95.404,348],"KDTO":[33.202,-97.198,643],"KDWH":[30.062,-95.553,152],"KDYS":[32.421,-99.855,1789],"KDZB":[30.527,-98.359,1093],"KECU":[29.947,-100.174,2372],"KEDC":[30.398,-97.567,620],"KEFD":[29.607,-95.159,32],"KELA":[29.601,-96.322,184],"KERV":[29.977,-99.086,1617],"KETN":[32.414,-98.81,1464],"KF35":[32.923,-98.436,1008],"KF41":[32.33,-96.664,500],"KFTW":[32.82,-97.361,710],"KFWS":[32.565,-97.308,700],"KGDJ":[32.442,-97.824,835],"KGKY":[32.664,-97.094,628],"KGLS":[29.265,-94.86,6],"KGOP":[31.421,-97.797,905],"KGPM":[32.699,-97.047,588],"KGRK":[31.067,-97.829,1015],"KGTU":[30.678,-97.679,790],"KGYB":[30.169,-96.98,485],"KGZN":[32.367,-99.024,1711],"KHDO":[29.36,-99.177,930],"KHOU":[29.645,-95.277,46],"KHPY":[29.786,-94.953,34],"KHQZ":[32.747,-96.53,447],"KHYI":[29.893,-97.863,597],"KIAH":[29.984,-95.341,97],"KILE":[31.086,-97.687,848],"KINJ":[32.084,-97.097,686],"KIWS":[29.818,-95.673,111],"KJCT":[30.511,-99.763,1749],"KJSO":[31.869,-95.217,677],"KJWY":[32.459,-96.912,713],"KLBX":[29.109,-95.462,25],"KLFK":[31.234,-94.75,296],"KLHB":[30.872,-96.622,285],"KLNC":[32.578,-96.717,501],"KLVJ":[29.521,-95.242,44],"KLXY":[31.64,-96.515,544],"KLZZ":[31.106,-98.196,1215],"KMKN":[31.917,-98.6,1385],"KMNZ":[31.666,-98.149,1299],"KMWL":[32.782,-98.06,974],"KNFW":[32.769,-97.441,650],"KNGP":[27.693,-97.291,18],"KNGW":[27.704,-97.441,30],"KNOG":[27.901,-98.052,257],"KNWL":[27.635,-97.312,25],"KOCH":[31.578,-94.71,355],"KPEZ":[28.954,-98.52,430],"KPKV":[28.654,-96.681,32],"KPSN":[31.78,-95.706,423],"KPSX":[28.728,-96.251,14],"KPWG":[31.485,-97.316,592],"KRAS":[27.812,-97.089,5],"KRBD":[32.681,-96.868,660],"KRBO":[27.778,-97.69,79],"KRCK":[30.632,-96.99,474],"KRFG":[28.294,-97.323,56],"KRKP":[28.087,-97.045,24],"KRND":[29.53,-98.279,761],"KRWV":[30.515,-96.704,391],"KRYW":[30.499,-97.969,1231],"KSAT":[29.534,-98.47,809],"KSEP":[32.215,-98.178,1321],"KSEQ":[29.564,-97.903,525],"KSGR":[29.622,-95.657,82],"KSJT":[31.358,-100.496,1919],"KSKF":[29.384,-98.581,691],"KSOA":[30.586,-100.649,2140],"KSSF":[29.337,-98.471,577],"KT15":[31.341,-96.852,411],"KT19":[27.884,-98.6,564],"KT30":[28.822,-99.109,586],"KT35":[30.879,-96.971,402],"KT41":[29.669,-95.064,25],"KT50":[30.932,-99.809,1930],"KT54":[29.523,-95.777,94],"KT67":[32.931,-97.412,855],"KT74":[30.573,-97.443,600],"KT78":[30.078,-94.699,70],"KT82":[30.243,-98.909,1695],"KT92":[30.732,-99.184,1502],"KTFP":[27.913,-97.212,18],"KTME":[29.807,-95.898,166],"KTPL":[31.152,-97.408,682],"KTRL":[32.709,-96.267,474],"KTYR":[32.354,-95.402,544],"KUTS":[30.747,-95.587,363],"KUVA":[29.211,-99.744,942],"KVCT":[28.853,-96.919,115],"KWEA":[32.746,-97.682,990],"KXBP":[33.175,-97.828,852],"KT13":[32.482,-96.686,474],"KXA0":[33.148,-97.28,685]});C.initMinimums({
+ "plates": {
+  "05891R13.PDF": {
+   "airport": "KEDC",
+   "procedure": "RNAV (GPS) RWY 13",
+   "lines": [
+    {
+     "label": "LPV DA",
+     "kind": "LPV",
+     "na": false,
+     "alt": 870,
+     "height": 250,
+     "vis_text": "3/4",
+     "vis": 0.75
+    },
+    {
+     "label": "LNAV/VNAV DA",
+     "kind": "LNAV/VNAV",
+     "na": false,
+     "alt": 1080,
+     "height": 460,
+     "vis_text": "1 3/8",
+     "vis": 1.375
+    },
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 1080,
+     "height": 460,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1140,
+     "height": 520,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "Circling NA to Rwys 16 and 34. Rwy 13 helicopter visibility reduction below 3/4 SM NA. For uncompensated Baro-VNAV systems, LNAV/VNAV NA below -16°C or above 54°C. Parenthetical values (civil HAT/HAA with visibility) e.g., LPV 300-3/4, LNAV/VNAV 500-1 3/8, LNAV 500-1, Circling 600-1.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "00502R13.PDF": {
+   "airport": "KHYI",
+   "procedure": "RNAV (GPS) RWY 13",
+   "lines": [
+    {
+     "label": "LPV DA",
+     "kind": "LPV",
+     "na": false,
+     "alt": 793,
+     "height": 200,
+     "vis_text": "3/4",
+     "vis": 0.75
+    },
+    {
+     "label": "LNAV/VNAV DA",
+     "kind": "LNAV/VNAV",
+     "na": false,
+     "alt": 946,
+     "height": 353,
+     "vis_text": "3/4",
+     "vis": 0.75
+    },
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 1120,
+     "height": 527,
+     "vis_text": "3/4",
+     "vis": 0.75
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1120,
+     "height": 525,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "Chart note: Inop table does not apply to LPV all Cats. Circling NA for Cat E southwest of Rwy 13-31. LNAV/VNAV NA below -16°C or above 54°C for uncompensated Baro-VNAV systems.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "00928IL35.PDF": {
+   "airport": "KCLL",
+   "procedure": "ILS OR LOC RWY 35",
+   "lines": [
+    {
+     "label": "S-ILS 35",
+     "kind": "ILS",
+     "na": false,
+     "alt": 511,
+     "height": 200,
+     "vis_text": "1/2",
+     "vis": 0.5
+    },
+    {
+     "label": "S-LOC 35",
+     "kind": "LOC",
+     "na": false,
+     "alt": 760,
+     "height": 449,
+     "vis_text": "1/2",
+     "vis": 0.5
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 860,
+     "height": 539,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 5.1,
+   "notes": "S-ILS 35 is printed as a single value spanning Cat A-E: 511-1/2, 200 (200-1/2). S-LOC 35 Cat A and B share 760-1/2, 449 (500-1/2). Circling Cat A is 860-1, 539 (600-1). For inop ALS, increase S-ILS 35 Cat E visibility to 3/4 SM and S-LOC 35 Cat E to 1 3/8 SM. ILS glideslope is unusable for coupled approaches below 1050 feet MSL.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "00928LBC17.PDF": {
+   "airport": "KCLL",
+   "procedure": "LOC BC RWY 17",
+   "lines": [
+    {
+     "label": "S-LOC 17",
+     "kind": "LOC",
+     "na": false,
+     "alt": 940,
+     "height": 619,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 940,
+     "height": 619,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 4.3,
+   "notes": "Cat A S-LOC 17: 940-1, 619 (700-1). Circling Cat A: 940-1, 619 (700-1). DME required. Disregard glideslope indications.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "06267VA.PDF": {
+   "airport": "KLZZ",
+   "procedure": "VOR-A",
+   "lines": [
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1680,
+     "height": 466,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 5.2,
+   "notes": "When local altimeter setting not received, use Robert Gray AAF altimeter setting and increase all MDAs 80 feet and visibility Cat C 1/2 SM. Circling Rwy 16 NA at night. Rwy 16 helicopter visibility reduction below 1 SM NA. Printed as 1680-1, 466 (500-1).",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "00439V14.PDF": {
+   "airport": "KACT",
+   "procedure": "VOR RWY 14",
+   "lines": [
+    {
+     "label": "S-14",
+     "kind": "VOR",
+     "na": false,
+     "alt": 900,
+     "height": 387,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 940,
+     "height": 424,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 3.1,
+   "notes": "Chart notes: When local altimeter setting not received, use Mc Gregor Exec altimeter setting and increase all MDAs 40 feet; increase S-14 Cat C/D visibility 1/8 SM and Circling Cat D visibility 1/4 SM. Rwy 14 helicopter visibility reduction below 3/4 SM NA. VDP NA with Mc Gregor Exec altimeter setting. DME required. Circling Cat A HAA 424 with (500-1) printed.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "06267R34.PDF": {
+   "airport": "KLZZ",
+   "procedure": "RNAV (GPS) RWY 34",
+   "lines": [
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 1620,
+     "height": 430,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1760,
+     "height": 546,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "Circling Rwy 16 NA at night. Rwy 34 helicopter visibility reduction below 3/4 SM NA.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "06743R15.PDF": {
+   "airport": "KRWV",
+   "procedure": "RNAV (GPS) RWY 15",
+   "lines": [
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 960,
+     "height": 569,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1000,
+     "height": 609,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 4.9,
+   "notes": "Chart note: When local altimeter setting not received, use College Station altimeter setting and increase all MDA 60 feet. Circling NA east of Rwy 15-33. Procedure NA at night. Rwy 15 helicopter visibility reduction below 1 SM NA. Categories C and D are NA for LNAV and circling. HAA for circling is 609 (700-1). Minimums are printed as 960-1 with HAT 569 (600-1) and circling 1000-1 with HAA 609 (700-1).",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "00906IL15.PDF": {
+   "airport": "KGRK",
+   "procedure": "ILS OR LOC RWY 15",
+   "lines": [
+    {
+     "label": "S-ILS 15*",
+     "kind": "ILS",
+     "na": false,
+     "alt": 1215,
+     "height": 200,
+     "vis_text": "RVR 24",
+     "vis": 0.5
+    },
+    {
+     "label": "S-LOC 15",
+     "kind": "LOC",
+     "na": false,
+     "alt": 1520,
+     "height": 505,
+     "vis_text": "RVR 24",
+     "vis": 0.5
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1540,
+     "height": 525,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "HOLOD FIX S-LOC 15",
+     "kind": "LOC",
+     "na": false,
+     "alt": 1380,
+     "height": 365,
+     "vis_text": "RVR 24",
+     "vis": 0.5
+    },
+    {
+     "label": "HOLOD FIX CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1540,
+     "height": 525,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 5.8,
+   "notes": "*RVR 1800 authorized with use of FD or HUD to DA. Circling NA west of Rwy 15-33. HOLOD fix minimums (DME required) apply to the last two rows. For inop ALS, S-ILS 15 Cat E visibility increases to RVR 4000, S-LOC 15 Cats C/D/E visibility to 1 3/8 SM, and HOLOD fix S-LOC 15 Cats C/D/E to RVR 5500.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "00809IL16.PDF": {
+   "airport": "KTPL",
+   "procedure": "ILS OR LOC RWY 16",
+   "lines": [
+    {
+     "label": "S-ILS 16",
+     "kind": "ILS",
+     "na": false,
+     "alt": 882,
+     "height": 200,
+     "vis_text": "1/2",
+     "vis": 0.5
+    },
+    {
+     "label": "S-LOC 16",
+     "kind": "LOC",
+     "na": false,
+     "alt": 980,
+     "height": 298,
+     "vis_text": "1/2",
+     "vis": 0.5
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1120,
+     "height": 438,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 3,
+   "notes": "Circling Cat A: 1120-1, 438 (500-1). S-ILS 16: 882-1/2, 200 (200-1/2). S-LOC 16: 980-1/2, 298 (300-1/2). Autopilot coupled approach NA below 990. For inop ALS, increase S-LOC 16 Cats C/D visibility to 1 SM.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "05441R17.PDF": {
+   "airport": "KPWG",
+   "procedure": "RNAV (GPS) RWY 17",
+   "lines": [
+    {
+     "label": "LPV DA",
+     "kind": "LPV",
+     "na": false,
+     "alt": 842,
+     "height": 250,
+     "vis_text": "3/4",
+     "vis": 0.75
+    },
+    {
+     "label": "LNAV/VNAV DA",
+     "kind": "LNAV/VNAV",
+     "na": false,
+     "alt": 842,
+     "height": 250,
+     "vis_text": "3/4",
+     "vis": 0.75
+    },
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 1040,
+     "height": 448,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1040,
+     "height": 448,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "Baro-VNAV NA when using Waco Rgnl altimeter setting. For uncompensated Baro-VNAV systems, LNAV/VNAV NA below -20°C or above 54°C. When local altimeter setting not received, use Waco Rgnl altimeter setting and increase LPV DA to 873 feet and all visibilities 1/8 SM; increase LNAV/VNAV DA to 873 feet and all visibilities 1/8 SM; increase all MDAs 40 feet and Circling visibility Cat C 1/4 SM.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "06938R17.PDF": {
+   "airport": "KT74",
+   "procedure": "RNAV (GPS) RWY 17",
+   "lines": [
+    {
+     "label": "LPV DA",
+     "kind": "LPV",
+     "na": false,
+     "alt": 882,
+     "height": 282,
+     "vis_text": "7/8",
+     "vis": 0.875
+    },
+    {
+     "label": "LNAV/VNAV DA",
+     "kind": "LNAV/VNAV",
+     "na": false,
+     "alt": 882,
+     "height": 282,
+     "vis_text": "7/8",
+     "vis": 0.875
+    },
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 960,
+     "height": 360,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1100,
+     "height": 500,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "For uncompensated Baro-VNAV systems, LNAV/VNAV NA below -16C or above 54C. When local altimeter setting not received, use Austin Exec altimeter setting and increase all DA to 914 feet and all MDA 40 feet. VDP and Baro-VNAV NA when using Austin Exec altimeter setting. VGSI and RNAV glidepath not coincident (VGSI Angle 3.00/TCH 40). Categories B, C, D are NA for the LPV, LNAV/VNAV, LNAV rows.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "06276R15.PDF": {
+   "airport": "KCFD",
+   "procedure": "RNAV (GPS) RWY 15",
+   "lines": [
+    {
+     "label": "LPV DA",
+     "kind": "LPV",
+     "na": false,
+     "alt": 636,
+     "height": 275,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "LNAV/VNAV DA",
+     "kind": "LNAV/VNAV",
+     "na": false,
+     "alt": 636,
+     "height": 275,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 720,
+     "height": 359,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "Chart note: When local altimeter setting not received, use CLL altimeter setting and increase LPV and LNAV/VNAV DA to 661 feet; increase all MDAs 40 feet. Baro-VNAV NA and VDP NA when using CLL altimeter setting. Rwy 15 helicopter visibility reduction below 3/4 SM NA. Categories B, C, D are NA in the table (only A is reported). Printed HAT/HAA values: LPV 275 (300-1), LNAV/VNAV 275 (300-1), LNAV 359 (400-1).",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  }
+ },
+ "cycle": "2612",
+ "model": "claude-sonnet-5-5",
+ "note": "Category A minimums extracted by Claude from FAA d-TPP plates. Verify against the chart before flight."
+});const AP=C.airports,ST=C.stations,EQ=C.EQUIPMENT,cat=C.cat,nm=C.nm;
+const $=id=>document.getElementById(id),R=Math.PI/180;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const MIL=new Set(["KGRK"]); // joint civil / Army (Robert Gray AAF); military-only fields are not in the dataset
-const BC=new Set(["KAUS","KSAT"]); // Class C per Wikipedia list; no Class B airports in dataset
 const FCOL={VFR:"#2e9e44",MVFR:"#2f6fdb",IFR:"#d62f2f",LIFR:"#c01fb5"};
-let HOME=AP.find(a=>a.id==="KEDC"),CAND;
-function setHome(){const v=($("org").value||"").trim().toUpperCase();const h=AP.find(a=>a.id===v||a.faa===v||a.id==="K"+v);if(h)HOME=h;CAND=AP.filter(a=>a!==HOME);AP.forEach(a=>{a.d=nm(HOME.lat,HOME.lon,a.lat,a.lon)});return !!h}
+let HOME=C.findAirport("KEDC"),WX={},AGENT={};
 $("eq").innerHTML=EQ.map(([k,l,on])=>`<label><input type="checkbox" id="e_${k}" ${on?"checked":""}>${l}</label>`).join("");
-// approach classification
-function variants(n){
- if(/^COPTER/.test(n))return[{t:null,why:"helicopter only"}];
- if(/RNAV \(RNP\)/.test(n))return[{t:null,why:"RNP AR — not for C172"}];
- if(/CAT II/.test(n))return[{t:null,why:"CAT II needs authorization"}];
- if(/^ILS OR LOC/.test(n))return[{t:"ILS",req:["loc","gs"]},{t:"LOC",req:["loc"]}];
- if(/^ILS/.test(n))return[{t:"ILS",req:["loc","gs"]}];
- if(/^LOC BC/.test(n))return[{t:"LOC BC",req:["loc"]}];
- if(/^LOC/.test(n))return[{t:"LOC",req:["loc"]}];
- if(/^VOR\/DME OR GPS/.test(n))return[{t:"VOR",req:["vor","dmeg"]},{t:"RNAV",req:["gps"],ov:1}];
- if(/^VOR\/DME/.test(n))return[{t:"VOR",req:["vor","dmeg"]}];
- if(/^VOR/.test(n))return[{t:"VOR",req:["vor"]}];
- if(/^RNAV \(GPS\)/.test(n))return[{t:"RNAV",req:["gps"]}];
- if(/^NDB/.test(n))return[{t:"NDB",req:["adf"]}];
- return[{t:null,why:"unrecognized"}];
-}
-const has=(e,r)=>r==="dmeg"?(e.dme||e.gps):!!e[r];
-function usable(a,e){const out=[];for(const n of a.iaps){const vs=variants(n).filter(v=>v.t&&v.req.every(r=>has(e,r)));if(vs.length)out.push({n,t:vs[0].t,ov:vs[0].ov})}return out}
-// weather parsing
-function vis(tok,prev){let m;if(tok==="P6SM")return 7;if((m=tok.match(/^M?(\d+)\/(\d+)SM$/))){let v=m[1]/m[2];if(/^\d$/.test(prev||""))v+=+prev;return v}if((m=tok.match(/^(\d+)SM$/)))return +m[1];if(/^\d{4}$/.test(tok)&&!/^\d{4}\/\d{4}$/.test(tok))return tok==="9999"?7:+tok/1609;return null}
-function wxOf(toks){let v=null,c=null;toks.forEach((t,i)=>{const x=vis(t,toks[i-1]);if(x!=null&&v==null)v=x;const m=t.match(/^(BKN|OVC|VV)(\d{3})/);if(m){const h=+m[2]*100;if(c==null||h<c)c=h}if(/^(SKC|CLR|NSC|CAVOK)$/.test(t)&&c==null)c=99999});return{v,c}}
-function parseWx(txt,ref){
- const T=txt.toUpperCase().replace(/=/g," ").split(/\s+/).filter(Boolean),reps=[];let cur=null;
- const yr=ref.getUTCFullYear(),mo=ref.getUTCMonth(),rd=ref.getUTCDate();
- const day=(d,h,mi)=>{let m=mo;if(d<rd-15)m++;if(d>rd+15)m--;return Date.UTC(yr,m,d,h,mi||0)};
- for(let i=0;i<T.length;i++){const t=T[i];
-  if(/^[A-Z][A-Z0-9]{3}$/.test(t)&&/^\d{6}Z$/.test(T[i+1]||"")){const isT=(T[i-1]==="TAF"||T[i-2]==="TAF"||/^\d{4}\/\d{4}$/.test(T[i+2]||""));cur={id:t,taf:isT,t:day(+T[i+1].slice(0,2),+T[i+1].slice(2,4),+T[i+1].slice(4,6)),seg:[]};reps.push(cur);i++;
-   if(isT){const m=(T[i+1]||"").match(/^(\d\d)(\d\d)\/(\d\d)(\d\d)$/);if(m){cur.from=day(+m[1],+m[2]);cur.to=day(+m[3],+m[4]);i++}cur.seg.push({at:cur.from,toks:[]})}else cur.toks=[];continue}
-  if(!cur)continue;
-  if(cur.taf){let m=t.match(/^FM(\d\d)(\d\d)(\d\d)$/);if(m){cur.seg.push({at:day(+m[1],+m[2],+m[3]),toks:[]});cur.skip=0;continue}
-   if(t==="BECMG"&&(m=(T[i+1]||"").match(/^(\d\d)(\d\d)\/\d{4}$/))){cur.seg.push({at:day(+m[1],+m[2]),toks:[],bec:1});cur.skip=0;i++;continue}
-   if(/^(TEMPO|PROB\d\d)$/.test(t)){cur.skip=1;continue}if(t==="TAF"||/^(AMD|COR)$/.test(t))continue;
-   if(!cur.skip)cur.seg[cur.seg.length-1].toks.push(t)}
-  else if(t==="RMK")cur.done=1;else if(!cur.done)cur.toks.push(t)}
- // resolve TAF segs (BECMG inherits)
- const S={};for(const r of reps){const s=S[r.id]||(S[r.id]={});
-  if(r.taf){let last={v:null,c:null};r.segs=r.seg.map(g=>{const w=wxOf(g.toks);const o={at:g.at,v:w.v??(g.bec?last.v:null),c:w.c??(g.bec?last.c:null)};last=o;return o});if(!s.taf||r.t>s.taf.t)s.taf=r}
-  else{const w=wxOf(r.toks);r.v=w.v;r.c=w.c;if(!s.metar||r.t>s.metar.t)s.metar=r}}
- return S;
-}
-let WX={};
-function wxAt(a,t){
- const near=[];for(const id in WX){const p=ST[id]||(AP.find(x=>x.metar===id)||{});if(p[0]==null&&p.lat==null)continue;const la=p.lat??p[0],lo=p.lon??p[1];near.push({id,d:nm(a.lat,a.lon,la,lo),el:p.elev??p[2]})}
- near.sort((x,y)=>x.d-y.d);
- for(const s of near){if(s.d>30)break;const W=WX[s.id];
-  if(W.taf&&t>=W.taf.from&&t<W.taf.to){let g=null;for(const x of W.taf.segs)if(x.at<=t)g=x;if(g&&(g.c!=null||g.v!=null))return{c:g.c,v:g.v,src:`TAF ${s.id}`+(s.d>3?` (${Math.round(s.d)} nm)`:""),el:s.el}}
-  if(W.metar&&Math.abs(t-W.metar.t)<2.5*3600e3)return{c:W.metar.c,v:W.metar.v,src:`METAR ${s.id}`+(s.d>3?` (${Math.round(s.d)} nm)`:""),el:s.el}}
- const fc=parseFloat($("fc").value),fv=parseFloat($("fv").value);
- if(!isNaN(fc)||!isNaN(fv))return{c:isNaN(fc)?99999:fc,v:isNaN(fv)?10:fv,src:"what‑if",el:a.elev};
- return null}
-const cat=w=>!w?"?":(w.c!=null&&w.c<500)||(w.v!=null&&w.v<1)?"LIFR":(w.c!=null&&w.c<1000)||(w.v!=null&&w.v<3)?"IFR":(w.c!=null&&w.c<=3000)||(w.v!=null&&w.v<=5)?"MVFR":"VFR";
-// performance
-function P(){const g=id=>parseFloat($(id).value)||0;return{tas:g("tas"),alt:g("alt"),cr:g("cr")||500,ctas:g("ctas")||70,dr:g("dr")||500,gph:g("gph"),apm:g("apm"),taxi:g("taxi"),tin:g("tin"),wd:0,ws:0}}
-function gs(tas,c,p){if(!p.ws)return tas;const a=(p.wd-c)*R,wca=Math.asin(Math.max(-1,Math.min(1,p.ws*Math.sin(a)/tas)));return tas*Math.cos(wca)-p.ws*Math.cos(a)}
-function leg(A,B,p){const d=nm(A.lat,A.lon,B.lat,B.lon),c=crs(A.lat,A.lon,B.lat,B.lon);
- const g1=gs(p.ctas,c,p),g2=gs(p.tas,c,p);let alt=p.alt;
- const climbMin=a=>Math.max(0,a-A.elev-1500)/p.cr, descMin=a=>Math.max(0,a-B.elev-1500)/p.dr;
- let cm=climbMin(alt),dm=descMin(alt),cd=g1*cm/60,dd=g2*dm/60;
- if(cd+dd>d){const k=d/(cd+dd);cm*=k;dm*=k;cd*=k;dd*=k;alt=A.elev+1500+cm*p.cr}
- const crm=(d-cd-dd)/g2*60;return{A,B,d,c,gs:g2,min:cm+dm+crm,cruiseMin:crm,climbMin:cm,descMin:dm,alt}}
-// route build
-function build(){
- const e={};EQ.forEach(([k])=>e[k]=$("e_"+k).checked);const p=P();
- const tgt=+$("tgt").value*60,tol=+$("tol").value*60,minA=+$("minA").value,home=$("home").value==="1",rep=$("rep").value==="1",napp=Math.max(1,Math.min(4,Math.round(+$("napp").value||3))),nS=napp-(home?1:0);
- const t0=new Date($("dep").value||Date.now()).getTime();
- const U={};AP.forEach(a=>U[a.id]=usable(a,e));
- const nobc=$("nobc").value==="1";const nomil=$("nomil").value==="1";const ok=CAND.filter(a=>U[a.id].length&&!(nobc&&BC.has(a.id))&&!(nomil&&MIL.has(a.id)));const routes=[];
- const W={I:+$("wI").value,V:+$("wV").value,T:+$("wT").value,P:+$("wP").value};
- if(nS<1)return{routes:[],U,e,napp,widen:0};
- const leg0=(A,B)=>leg(A,B,p).min,fixed=p.taxi+p.tin+napp*p.apm;
- let widen=0;for(widen of [0,20,45,90]){routes.length=0;const lim=tgt+tol+widen;
- const seqs=[];const grow=(s,t)=>{const last=s[s.length-1];if(s.length===nS){const T=t+leg0(last,HOME);if(Math.abs(T-tgt)<=tol+widen)seqs.push(s);return}
-  for(const b of ok){if(b===last){if(!rep||s.filter(x=>x===b).length>1)continue}else if(s.includes(b))continue;const t2=t+leg0(last,b);if(t2+nm(b.lat,b.lon,HOME.lat,HOME.lon)/p.tas*60>lim)continue;grow([...s,b],t2)}};
- ok.forEach(a=>{if(a.d<minA)return;const t=fixed+leg0(HOME,a);if(t>lim)return;grow([a],t)});
- for(const s of seqs){const pts=[HOME,...s,HOME],legs=[];let tot=p.taxi;
-  for(let i=0;i<pts.length-1;i++){const L=leg(pts[i],pts[i+1],p);legs.push(L);tot+=L.min}
-  const nAp=napp;const fly=tot-p.taxi;tot+=nAp*p.apm+p.tin;if(Math.abs(tot-tgt)>tol+widen)continue;
-  // pick approaches maximizing distinct kinds
-  const stops=home?[...s,HOME]:[...s];let best=null;
-  const rec=(i,ch)=>{if(i===stops.length){const k=new Set(ch.map(x=>x.t.replace(" BC","")));const sc=k.size*10+ch.filter(x=>x.t==="ILS").length;if(!best||sc>best.sc)best={sc,ch:[...ch],k};return}
-   const seen=new Set(),usedN=new Set(ch.filter((c,j)=>stops[j]===stops[i]).map(c=>c.n));for(const u of U[stops[i].id]){if(usedN.has(u.n)||seen.has(u.t))continue;seen.add(u.t);ch.push(u);rec(i+1,ch);ch.pop()}};
-  rec(0,[]);if(!best)continue;
-  // IMC estimate
-  let t=t0+p.taxi*6e4,imc=0,wxN=0;const stopWx=[];
-  legs.forEach((L,i)=>{const wa=wxAt(L.A,t),tb=t+L.min*6e4,wb=wxAt(L.B,tb);
-   const inC=w=>w&&w.c!=null&&w.c<90000&&(w.c+(w.el??0))<L.alt;const f=(inC(wa)?.5:0)+(inC(wb)?.5:0);if(wa||wb)wxN++;
-   imc+=f*L.cruiseMin+(inC(wb)?L.descMin:0)+(inC(wa)?L.climbMin:0);t=tb;
-   if(i<stops.length){const ap=wxAt(L.B,t);stopWx.push({w:ap,t});if(ap&&ap.c!=null&&ap.c<90000&&ap.c+(ap.el??0)<p.alt)imc+=p.apm*(ap.c<1500?1:.6);t+=p.apm*6e4}});
-  const cs=[];stopWx.forEach(x=>{if(x.w)cs.push(x.w.c==null||x.w.c>=90000?0:Math.max(0,Math.min(1,1-x.w.c/5000)))});const ws0=wxAt(HOME,t0);if(ws0)cs.push(ws0.c==null||ws0.c>=90000?0:Math.max(0,Math.min(1,1-ws0.c/5000)));
-  const ceil=cs.length?cs.reduce((a,b)=>a+b,0)/cs.length:0;const lowC=Math.min(...stopWx.filter(x=>x.w&&x.w.c!=null).map(x=>x.w.c),99999);
-  const kinds=best.k.size,ils=best.ch.some(x=>x.t==="ILS");
-  const sc=W.I*ceil*10+W.V*kinds*2.5+W.T*(1-Math.abs(tot-tgt)/Math.max(tol,1))*3+W.P*(ils?3:0);
-  const dist=legs.reduce((x,L)=>x+L.d,0);
-  routes.push({s,legs,tot,fly,nAp,dist,fuel:tot/60*p.gph,ch:best.ch,stops,kinds,imc,ceil,lowC,wx:wxN>0,stopWx,sc,lr:dist>=250&&kinds>=3})}
- if(routes.length)break}
- routes.sort((a,b)=>b.sc-a.sc);return{routes,U,e,napp,widen}}
-function rawFor(id){const L=$("wx").value.split(/\n/);let m=null,t=[],inT=false;
- for(const l of L){const u=l.trim();if(!u){inT=false;continue}
-  if(new RegExp("^(METAR |SPECI )?"+id+" \\d{6}Z").test(u)){m=u;inT=false;continue}
-  if(new RegExp("^TAF( AMD| COR)? "+id+" ").test(u)){t=[u];inT=true;continue}
-  if(/^(TAF|METAR|SPECI) /.test(u)||/^[A-Z][A-Z0-9]{3} \d{6}Z/.test(u)){inT=false;continue}
-  if(inT)t.push(u)}
- return{m,t:t.join("\n")}}
+function setHome(){const h=C.findAirport($("org").value);if(h)HOME=h;AP.forEach(a=>{a.d=nm(HOME.lat,HOME.lon,a.lat,a.lon)});return !!h}
+function P(){const g=id=>parseFloat($(id).value)||0;return{tas:g("tas"),alt:g("alt"),cr:g("cr")||500,ctas:g("ctas")||70,dr:g("dr")||500,gph:g("gph"),apm:g("apm"),taxi:g("taxi"),tin:g("tin")}}
+function opts(){const e={};EQ.forEach(([k])=>e[k]=$("e_"+k).checked);const fc=parseFloat($("fc").value),fv=parseFloat($("fv").value);
+ return Object.assign({home:HOME.id,depTime:new Date($("dep").value||Date.now()).getTime(),targetMin:+$("tgt").value*60,tolMin:+$("tol").value*60,napp:+$("napp").value,homeApproach:$("home").value==="1",allowRepeat:$("rep").value==="1",skipBC:$("nobc").value==="1",skipMil:$("nomil").value==="1",minFirstNm:+$("minA").value,equipment:e,profile:P(),weights:{I:+$("wI").value,V:+$("wV").value,T:+$("wT").value,P:+$("wP").value},whatIf:{c:isNaN(fc)?null:fc,v:isNaN(fv)?null:fv},personal:{ceilMargin:+$("pmc").value||0,visMargin:+$("pmv").value||0,floorC:+$("pfc").value||0,floorV:+$("pfv").value||0}},AGENT)}
+function build(){const r=C.plan(opts(),WX);r.e=r.opts.equipment;r.napp=r.opts.napp;return r}
+function rawFor(id){const r=C.rawFor($("wx").value,id);return{m:r.metar,t:r.taf||""}}
+const badge=st=>st?`<span class="go ${st.replace(/[ ]/g,"")}">${st}</span>`:"";
+const chk=c=>!c?"":`<p>${badge(c.status)} ${c.line?`${esc(c.line)} published ${esc(c.published)} · personal ${esc(c.personal)} · `:""}<span class="note">${esc(c.why)}</span></p>`;
 function wxBlock(a){let id=a.metar,r=rawFor(id),near="";
  if(!r.m){let best=null;for(const k in WX){const p=ST[k];if(!p||!WX[k].metar)continue;const d=nm(a.lat,a.lon,p[0],p[1]);if(d<=30&&(!best||d<best.d))best={k,d}}
   if(best){id=best.k;r=rawFor(id);near=` (nearest: ${id}, ${Math.round(best.d)} nm)`}}
@@ -253,19 +955,19 @@ function draw(){const s=$("map"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
  s.innerHTML=o}
 const mapRO=new ResizeObserver(draw);mapRO.observe($("map"));
 function renderList(){const R1=RES.routes;
- $("v1").innerHTML=R1.length?`<p class="note">${RES.widen?`None fit ±${$("tol").value} h. Closest within +${RES.widen} min:`:`${R1.length} routes fit · ${RES.napp} approaches. Top 15:`}</p>`+R1.slice(0,15).map((r,i)=>`<div class="rt ${i===sel?"on":""}" data-i="${i}"><div><b>${HOME.id} → ${r.s.map(a=>a.id).join(" → ")} → ${HOME.id}</b><div>${r.ch.map(c=>pill(c.t)).join("")}${r.lr?'<span class="pill">250 nm · 3 kinds</span>':""}</div></div><div class="num"><b>${hm(r.tot)}</b><div class="note">${hm(r.fly)} enroute · ${hm(r.nAp*P().apm)} appr · ${hm(P().taxi+P().tin)} ground</div><div class="note">${Math.round(r.dist)} nm · ${r.wx?`lowest ceil ${r.lowC>=90000?"none":r.lowC+" ft"} · IMC ~${Math.round(r.imc)} min`:"no wx"}</div></div></div>`).join(""):`<div class="card">No route fits. Change target time, approaches, or equipment.</div>`}
+ $("v1").innerHTML=R1.length?`<p class="note">${RES.widen?`None fit ±${$("tol").value} h. Closest within +${RES.widen} min:`:`${R1.length} routes fit · ${RES.napp} approaches. Top 15:`}</p>`+R1.slice(0,15).map((r,i)=>`<div class="rt ${i===sel?"on":""}" data-i="${i}"><div><b>${HOME.id} → ${r.s.map(a=>a.id).join(" → ")} → ${HOME.id}</b> ${badge(r.worst)}<div>${r.ch.map(c=>pill(c.t)).join("")}${r.lr?'<span class="pill">250 nm · 3 kinds</span>':""}</div></div><div class="num"><b>${hm(r.tot)}</b><div class="note">${hm(r.fly)} enroute · ${hm(r.nAp*P().apm)} appr · ${hm(P().taxi+P().tin)} ground</div><div class="note">${Math.round(r.dist)} nm · ${r.wx?`lowest ceil ${r.lowC>=90000?"none":r.lowC+" ft"} · IMC ~${Math.round(r.imc)} min`:"no wx"}</div></div></div>`).join(""):`<div class="card">No route fits. Change target time, approaches, or equipment.</div>`}
 function renderSel(){const r=RES.routes[sel];if(!r){$("v2").innerHTML="";return}const p=P();
  const t0=new Date($("dep").value||Date.now());
- $("v2").innerHTML=`<div class="card"><h2>${HOME.id} → ${r.s.map(a=>a.id).join(" → ")} → ${HOME.id}</h2><p>${hm(r.tot)} block · ${Math.round(r.dist)} nm direct · ~${r.fuel.toFixed(1)} gal (no reserve) · ${r.kinds} approach kind(s)${r.lr?" · meets 250 nm / 3 kinds (direct distance — 61.65 counts airway/ATC routing)":""}</p>
+ $("v2").innerHTML=`<div class="card"><h2>${HOME.id} → ${r.s.map(a=>a.id).join(" → ")} → ${HOME.id}</h2><p>${hm(r.tot)} block · ${Math.round(r.dist)} nm direct · ~${r.fuel.toFixed(1)} gal (no reserve) · ${r.kinds} approach kind(s)</p><p>${badge(r.worst)} Alternate: ${r.alt.required==null?"unknown":r.alt.required?"<b>required</b>":"not required"} <span class=\"note\">(${esc(r.alt.why)})</span>${r.lr?" · meets 250 nm / 3 kinds (direct distance — 61.65 counts airway/ATC routing)":""}</p>
  <div class="scroll"><table><tr><th>Leg</th><th class="num">nm</th><th class="num">TC°</th><th class="num">GS</th><th class="num">Time</th></tr>${r.legs.map(L=>`<tr><td>${L.A.id} → ${L.B.id}</td><td class="num">${L.d.toFixed(0)}</td><td class="num">${String(Math.round(L.c)).padStart(3,"0")}</td><td class="num">${Math.round(L.gs)}</td><td class="num">${hm(L.min)}</td></tr>`).join("")}<tr><td>Approaches ×${r.stops.length} @ ${p.apm} min</td><td></td><td></td><td></td><td class="num">${hm(r.stops.length*p.apm)}</td></tr><tr><td>Start → takeoff + landing → shutdown</td><td></td><td></td><td></td><td class="num">${hm(p.taxi+p.tin)}</td></tr><tr><th>Block</th><td></td><td></td><td></td><th class="num">${hm(r.tot)}</th></tr></table></div></div>
  ${r.stops.map((a,i)=>{const w=r.stopWx[i]?.w;const all=RES.U[a.id];return`<div class="card"><h2>${a.id} · ${esc(a.name)}</h2><p class="note">${a.d.toFixed(0)} nm from ${HOME.id} · elev ${a.elev} ft · ETA ~${r.stopWx[i]?new Date(r.stopWx[i].t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"?"} · At ETA: ${w?`${cat(w)} (ceil ${w.c>=90000?"none":w.c+" ft"}, vis ${w.v??"?"} sm, ${esc(w.src)})`:"no data"}</p>
- ${wxBlock(a)}<p>Suggested: ${pill(r.ch[i].t)} <b>${esc(r.ch[i].n)}</b>${r.ch[i].ov?" (GPS)":""}</p>
+ ${wxBlock(a)}${chk(r.checks&&r.checks[i])}<p>Suggested: ${pill(r.ch[i].t)} <b>${esc(r.ch[i].n)}</b>${r.ch[i].ov?" (GPS)":""}</p>
  <p class="note">All published: ${a.iaps.map(n=>all.some(u=>u.n===n)?esc(n):`<span class="x">${esc(n)}</span>`).join(" · ")}</p>
  <p class="note">Struck = not flyable with your equipment. ${$("e_waas").checked?"LPV/LNAV+V only where the chart publishes them.":""}</p></div>`}).join("")}`}
 function renderAp(){const e=RES.e;$("v3").innerHTML=`<div class="card scroll"><table class="stack"><thead><tr><th>Airport</th><th class="num">nm</th><th>Usable</th><th>Not usable</th></tr></thead><tbody>${[...AP].sort((a,b)=>a.d-b.d).map(a=>{const u=RES.U[a.id];const no=a.iaps.filter(n=>!u.some(x=>x.n===n));return`<tr><td><b>${a.id}</b> ${esc(a.name)}</td><td class="num">${a.d.toFixed(0)}</td><td>${[...new Set(u.map(x=>x.t))].map(pill).join("")||"—"}</td><td class="note">${no.map(esc).join("; ")||"—"}</td></tr>`}).join("")}</tbody></table></div>`}
-function run(){$("dep").value=$("ddate").value+"T"+($("dtime").value||"07:00");save();const okH=setHome();$("org").style.borderColor=okH?"":"var(--bad)";$("eqs").textContent="Equipment: "+EQ.filter(([k])=>$("e_"+k).checked).map(x=>x[1]).join(", ")+" · "+$("napp").value+" approaches · "+$("tas").value+" kt · "+$("alt").value+" ft";const ref=new Date($("dep").value||Date.now());WX=parseWx($("wx").value,ref);
+function run(){$("dep").value=$("ddate").value+"T"+($("dtime").value||"07:00");save();const okH=setHome();$("org").style.borderColor=okH?"":"var(--bad)";$("eqs").textContent="Equipment: "+EQ.filter(([k])=>$("e_"+k).checked).map(x=>x[1]).join(", ")+" · "+$("napp").value+" approaches · "+$("tas").value+" kt · "+$("alt").value+" ft";const ref=new Date($("dep").value||Date.now());WX=C.parseWx($("wx").value,Date.now());
  const n=Object.keys(WX).length;$("wxs").textContent=n?`Parsed ${n} station(s): ${Object.keys(WX).join(" ")}`:"No weather parsed.";
- RES=build();if(sel>=RES.routes.length)sel=0;renderList();renderSel();renderAp();draw()}
+ RES=build();if(sel>=RES.routes.length)sel=0;renderList();renderSel();renderAp();draw();if(typeof fillMins==="function")fillMins()}
 // settings
 $("gear").onclick=()=>{$("set").hidden=false};$("cls").onclick=()=>{$("set").hidden=true};
 $("set").onclick=ev=>{if(ev.target.id==="set")$("set").hidden=true};
@@ -273,9 +975,9 @@ document.addEventListener("keydown",ev=>{if(ev.key==="Escape")$("set").hidden=tr
 // tabs, events
 const show=k=>{["1","2","3"].forEach(i=>{$("v"+i).hidden=i!==k;$("t"+i).classList.toggle("on",i===k)})};
 ["1","2","3"].forEach(i=>$("t"+i).onclick=()=>show(i));
-$("v1").onclick=ev=>{const d=ev.target.closest(".rt");if(!d)return;sel=+d.dataset.i;renderList();renderSel();draw();show("2")};
+$("v1").onclick=ev=>{const d=ev.target.closest(".rt");if(!d)return;sel=+d.dataset.i;renderList();renderSel();draw();show("2");fillMins()};
 $("map").onclick=ev=>{const g=ev.target.closest("g[data-id]");if(!g)return;const i=RES.routes.findIndex(r=>r.s.some(a=>a.id===g.dataset.id));if(i>=0){sel=i;renderList();renderSel();draw()}};
-const ids=["org","tgt","tol","minA","napp","rep","nobc","nomil","dep","home","tas","alt","cr","ctas","dr","gph","apm","taxi","tin","fc","fv","wI","wV","wT","wP"];
+const ids=["org","tgt","tol","minA","napp","rep","nobc","nomil","pmc","pmv","pfc","pfv","dep","home","tas","alt","cr","ctas","dr","gph","apm","taxi","tin","fc","fv","wI","wV","wT","wP"];
 function save(){try{const o={};ids.forEach(i=>o[i]=$(i).value);EQ.forEach(([k])=>o["e_"+k]=$("e_"+k).checked);localStorage.setItem("ifrplan6",JSON.stringify(o))}catch(e){}}
 try{const o=JSON.parse(localStorage.getItem("ifrplan6")||"null");if(o){ids.forEach(i=>{if(o[i]!=null&&i!=="dep")$(i).value=o[i]});EQ.forEach(([k])=>{if(o["e_"+k]!=null)$("e_"+k).checked=o["e_"+k]})}}catch(e){}
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -288,6 +990,32 @@ document.querySelector(".qb").onclick=ev=>{const b=ev.target.closest("button");i
 const idl=[...new Set(AP.map(a=>a.metar).concat(["KAUS","KSAT","KACT","KCLL","KGRK","KHYI","KBAZ","KSKF","KRND","KVCT"]))].join(",");
 $("wxl").innerHTML=`<a href="https://aviationweather.gov/api/data/metar?ids=${idl}&format=raw" target="_blank" rel="noopener">METARs</a> · <a href="https://aviationweather.gov/api/data/taf?ids=${idl}&format=raw" target="_blank" rel="noopener">TAFs</a>`;
 let tm;document.querySelectorAll("aside input,aside select,aside textarea").forEach(el=>el.addEventListener("input",()=>{clearTimeout(tm);tm=setTimeout(run,250)}));
+// ---- chat agent (local server only)
+let HIST=[];
+function consText(){const p=[];if(AGENT.require&&AGENT.require.length)p.push("require "+AGENT.require.join(", "));if(AGENT.include&&AGENT.include.length)p.push("include "+AGENT.include.join(", "));if(AGENT.exclude&&AGENT.exclude.length)p.push("exclude "+AGENT.exclude.join(", "));if(AGENT.latestReturn)p.push("back by "+new Date(AGENT.latestReturn).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));return p.join(" · ")}
+function showCons(){const t=consText();$("cons").hidden=!t;$("cons").innerHTML=t?`Agent constraints: ${esc(t)} <button type="button" class="ghost" id="consx">Clear</button>`:"";if(t)$("consx").onclick=()=>{AGENT={};showCons();run()}}
+function addMsg(role,text,tools){const d=document.createElement("div");d.className="msg "+(role==="user"?"u":"a");d.textContent=text;if(tools&&tools.length){const t=document.createElement("span");t.className="tools";t.textContent="Tools: "+tools.join(", ");d.appendChild(t)}$("log").appendChild(d);$("log").scrollTop=1e9;return d}
+const pad=n=>String(n).padStart(2,"0");
+function applyOpts(ap){if(!ap||!ap.opts)return;const o=ap.opts,d=new Date(o.depTime);
+ $("ddate").value=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;$("dtime").value=`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+ $("tgt").value=+(o.targetMin/60).toFixed(2);$("tol").value=+(o.tolMin/60).toFixed(2);$("napp").value=o.napp;$("org").value=o.home;
+ EQ.forEach(([k])=>{if(o.equipment&&k in o.equipment)$("e_"+k).checked=!!o.equipment[k]});
+ $("rep").value=o.allowRepeat?"1":"0";$("nobc").value=o.skipBC?"1":"0";$("nomil").value=o.skipMil?"1":"0";
+ AGENT={};["require","include","exclude"].forEach(k=>{if(o[k]&&o[k].length)AGENT[k]=o[k]});if(o.latestReturn)AGENT.latestReturn=o.latestReturn;
+ showCons();run();
+ if(ap.route){const i=RES.routes.findIndex(r=>r.s.map(a=>a.id).join()===ap.route.join());if(i>=0){sel=i;renderList();renderSel();draw();show("2")}}}
+$("askf").onsubmit=async ev=>{ev.preventDefault();const q=$("askq").value.trim();if(!q)return;$("askq").value="";addMsg("user",q);HIST.push({role:"user",content:q});
+ const wait=addMsg("assistant","Thinking…");$("askb").disabled=true;
+ try{const r=await fetch("/api/agent",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({history:HIST,settings:opts()})});const j=await r.json();
+  if(!r.ok)throw new Error(j.error||("HTTP "+r.status));wait.remove();addMsg("assistant",j.reply||"(no reply)",(j.trace||[]).map(t=>t.tool));HIST.push({role:"assistant",content:j.reply||""});applyOpts(j.apply)}
+ catch(e){wait.textContent="Error: "+e.message;HIST.pop()}finally{$("askb").disabled=false}};
+let CANX=false;const ASKED=new Set();
+// Read missing approach minimums on demand (server asks Claude once per plate, cached for the chart cycle).
+async function fillMins(){if(!CANX||!RES)return;const rs=[RES.routes[sel],...RES.routes.slice(0,5)].filter(Boolean);
+ const items=[];rs.forEach(r=>r.stops.forEach((s,i)=>{const k=s.id+"|"+r.ch[i].n;if(!C.platesFor(s.id,r.ch[i].n)&&!ASKED.has(k)){ASKED.add(k);items.push({airport:s.id,procedure:r.ch[i].n})}}));
+ if(!items.length)return;$("minst").textContent=`Reading ${items.length} approach plate(s)…`;
+ try{const r=await fetch("/api/minimums",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({items})});const j=await r.json();if(r.ok){C.initMinimums(j.db);$("minst").textContent=j.added?`Read ${j.added} plate(s).`:"";run()}else $("minst").textContent=j.error||""}catch(e){$("minst").textContent=""}}
+if(location.protocol!=="file:"&&window.fetch)fetch("/api/agent").then(r=>r.ok?r.json():null).then(j=>{if(j&&j.enabled){$("chat").hidden=false;CANX=true;fillMins()}}).catch(()=>{});
 run();
 // live weather via local server (same origin /wx)
 async function live(){try{const r=await fetch("/wx?ids="+encodeURIComponent(idl),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);const tx=await r.text();

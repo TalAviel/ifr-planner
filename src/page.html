@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IFR training route planner</title>
+<meta name="claude:search" content="An IFR training flight planner for a Cessna 172 departing Austin Executive. Pick your working avionics, adjust the aircraft profile, paste METAR and TAF text, and it ranks round-trip routes by flight time, instrument approach variety and estimated cloud time. Shows a chart-style map, leg table and usable approaches per airport.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cockpit-brief, terse, exact.
+   IDEA: an IFR low-altitude enroute chart + a nav log card.
+   PICTURE: chart-style map of candidate airports, 50 nm ring, magenta route.
+   COLOUR/TYPE: chart white, IFR blue, airway magenta; Barlow Semi Condensed / Barlow.
+   LAYOUT: controls left, map + ranked routes right; stacks on phone. */
+:root{color-scheme:light dark;--bg:light-dark(#f7f8fa,#0d1320);--card:light-dark(#fff,#151d2e);--ink:light-dark(#0f1b33,#e6ebf5);--mut:light-dark(#5a6680,#93a0ba);--line:light-dark(#d9dee8,#26314a);--blue:light-dark(#1f4e9c,#7fa6ea);--mag:light-dark(#b0186a,#ff6fb5);--brn:light-dark(#8a5a2b,#d0a070);--ok:light-dark(#1d7a46,#5fd08f);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;margin:0;line-height:1.1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{padding:18px max(3vw,14px) 10px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;border-bottom:1px solid var(--line)}
+header h1{font-size:30px}header p{margin:0;color:var(--mut)}
+.wrap{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:16px;padding:16px max(3vw,14px)}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.card h2{font-size:18px;margin-bottom:8px;color:var(--blue)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:2px}
+input,select,textarea{font:16px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 8px;min-height:40px}
+input:focus-visible,textarea:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+textarea{width:100%;min-height:110px;font-size:13px;font-family:ui-monospace,Menlo,monospace}
+.chk{display:flex;flex-wrap:wrap;gap:6px}
+.chk label{flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line);border-radius:20px;padding:4px 10px 4px 6px;color:var(--ink);font-size:14px;cursor:pointer;min-height:36px}
+.chk input{min-height:0;width:18px;height:18px;accent-color:var(--blue)}
+button{font:600 15px Barlow,sans-serif;border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:6px;padding:8px 14px;min-height:40px;cursor:pointer}
+button.ghost{background:transparent;color:var(--blue)}
+.note{font-size:13px;color:var(--mut)}
+a{color:var(--blue)}
+.qb{display:flex;flex-wrap:wrap;gap:6px}.qb button{padding:6px 10px;min-height:36px;font-size:14px}
+.ovl{position:fixed;inset:0;background:rgb(0 0 0/.35);z-index:10;display:flex;justify-content:flex-end}.ovl[hidden]{display:none}
+.panel{width:min(440px,100%);height:100%;overflow-y:auto;background:var(--bg);padding:14px;border-left:1px solid var(--line)}
+.ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;position:sticky;top:-14px;background:var(--bg);padding:6px 0}.ph h2{font-size:22px}
+</style>
+<header><h1>IFR training route planner</h1><button id="gear" class="ghost" style="margin-left:auto;order:3">Settings</button><p>Round trip · C172 · approaches: FAA d‑TPP cycle 2612 (26 Nov – 24 Dec 2026)</p></header>
+<div class="wrap">
+<aside>
+ <div class="card"><h2>Mission</h2><div class="g2">
+  <label>Date<input id="ddate" type="date"></label>
+  <label>Time (local)<input id="dtime" type="time" step="900" value="07:00"></label>
+  <div class="qb" style="grid-column:1/-1"><button type="button" class="ghost" data-d="0">Today</button><button type="button" class="ghost" data-d="1">Tomorrow</button><button type="button" class="ghost" data-m="-30">−30m</button><button type="button" class="ghost" data-m="30">+30m</button><input id="dep" type="hidden"></div>
+  <label>From / back to<input id="org" value="KEDC" maxlength="4" style="text-transform:uppercase"></label>
+  <label>Target block (h)<input id="tgt" type="number" step="0.1" value="2"></label>
+  <label>Tolerance ± (h)<input id="tol" type="number" step="0.1" value="0.5"></label>
+ </div><p class="note" id="eqs"></p></div>
+ <div class="card"><h2>Weather</h2>
+  <p class="note" id="wxm">Open both, copy all, paste below.</p>
+  <p id="wxl" class="note"></p>
+  <button id="wxr" class="ghost" hidden>Refresh weather</button>
+  <textarea id="wx" placeholder="Paste raw METAR + TAF text"></textarea>
+  <p class="note" id="wxs"></p></div>
+ <div id="set" class="ovl" hidden><div class="panel">
+  <div class="ph"><h2>Settings</h2><button id="cls" class="ghost">Done</button></div>
+  <div class="card"><h2>Working equipment</h2><div class="chk" id="eq"></div>
+   <p class="note">IFR GPS may stand in for DME (AIM 1‑2‑3). Chart notes like “DME required” not checked.</p></div>
+  <div class="card"><h2>Aircraft profile</h2><div class="g2">
+   <label>Cruise TAS (kt)<input id="tas" type="number" value="105"></label>
+   <label>Cruise alt (ft MSL)<input id="alt" type="number" step="500" value="5000"></label>
+   <label>Climb rate (fpm)<input id="cr" type="number" value="600"></label>
+   <label>Climb TAS (kt)<input id="ctas" type="number" value="75"></label>
+   <label>Descent (fpm)<input id="dr" type="number" value="500"></label>
+   <label>Fuel burn (gph)<input id="gph" type="number" step="0.1" value="8.5"></label>
+   <label>Min per approach (incl. vectors + missed)<input id="apm" type="number" value="15"></label>
+   <label>Engine start → takeoff (min)<input id="taxi" type="number" value="10"></label>
+   <label>Landing → shutdown (min)<input id="tin" type="number" value="5"></label>
+  </div><p class="note">Placeholders — set from your POH.</p></div>
+  <div class="card"><h2>Personal minimums</h2><div class="g2">
+   <label>Ceiling above approach HAT (ft)<input id="pmc" type="number" step="50" value="200"></label>
+   <label>Visibility above published (sm)<input id="pmv" type="number" step="0.25" value="0.5"></label>
+   <label>Never below ceiling (ft)<input id="pfc" type="number" step="100" value="0"></label>
+   <label>Never below visibility (sm)<input id="pfv" type="number" step="0.5" value="0"></label>
+  </div><p class="note">Uses the best line your equipment allows (WAAS → LPV, else LNAV; ILS; LOC; circling).</p></div>
+  <div class="card"><h2>Route rules</h2><div class="g2">
+   <label>Min 1st leg (nm)<input id="minA" type="number" value="50"></label>
+   <label>Approaches per flight<input id="napp" type="number" min="1" max="4" value="3"></label>
+   <label>Skip military / joint‑use<select id="nomil"><option value="0" selected>No</option><option value="1">Yes</option></select></label>
+   <label>Skip Class B/C airports<select id="nobc"><option value="1" selected>Yes</option><option value="0">No</option></select></label>
+   <label>2 approaches at one airport<select id="rep"><option value="0" selected>No</option><option value="1">Yes</option></select></label>
+   <label>Last approach at home<select id="home"><option value="1" selected>Yes</option><option value="0">No</option></select></label>
+  </div></div>
+  <div class="card"><h2>Ranking weights</h2><div class="g2">
+   <label>Low ceilings<input id="wI" type="range" min="0" max="10" value="6"></label>
+   <label>Approach variety<input id="wV" type="range" min="0" max="10" value="6"></label>
+   <label>Time fit<input id="wT" type="range" min="0" max="10" value="4"></label>
+   <label>ILS bonus<input id="wP" type="range" min="0" max="10" value="2"></label>
+  </div></div>
+  <div class="card"><h2>What‑if weather</h2><div class="g2">
+   <label>Ceiling (ft AGL)<input id="fc" type="number" placeholder="none"></label>
+   <label>Vis (sm)<input id="fv" type="number" step="0.5" placeholder="none"></label>
+  </div><p class="note">Used where no report is found.</p></div>
+ </div></div>
+</aside>
+<main>
+<style>
+.fig{position:relative;height:clamp(320px,52vw,520px);background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.tabs{display:flex;gap:6px;margin:14px 0 8px}.tabs button{background:transparent;color:var(--blue)}.tabs button.on{background:var(--blue);color:#fff}
+.rt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);margin-bottom:8px;cursor:pointer}
+.rt.on{border-color:var(--mag);box-shadow:0 0 0 1px var(--mag)}
+.rt b{font-family:"Barlow Semi Condensed";font-size:19px}
+.pill{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;margin:2px 3px 0 0;white-space:nowrap}
+.pill.ILS{border-color:var(--ok);color:var(--ok)}.pill.VOR{border-color:var(--brn);color:var(--brn)}.pill.LOC,.pill.LOCBC{border-color:var(--mag);color:var(--mag)}.go{font:700 12px Barlow;border-radius:10px;padding:1px 8px;color:#fff;white-space:nowrap}.go.GO{background:#2e9e44}.go.MARGINAL{background:#d68a00}.go.NO-GO{background:#d62f2f}.go.NOWX,.go.NODATA{background:var(--mut)}
+.pill.NDB{border-color:var(--brn);color:var(--brn)}.pill.RNAV{border-color:var(--blue);color:var(--blue)}
+.num{text-align:right;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mut);font-weight:600;font-size:13px}
+.x{color:var(--mut);text-decoration:line-through}
+.scroll{overflow-x:auto}
+.raw{font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;margin:6px 0}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+<style>
+.chat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:14px}.chat[hidden]{display:none}
+.chat h2{font-size:18px;color:var(--blue);margin-bottom:6px}
+.log{max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.msg{padding:8px 10px;border-radius:8px;white-space:pre-wrap;line-height:1.45}.msg.u{background:var(--bg);align-self:flex-end;max-width:85%}.msg.a{border:1px solid var(--line)}
+.msg .tools{display:block;font-size:12px;color:var(--mut);margin-top:4px}
+.ask{display:flex;gap:8px}.ask input{flex:1}
+.cons{font-size:13px;color:var(--mut);margin:0 0 6px}.cons button{padding:2px 8px;min-height:28px;font-size:13px}
+</style>
+<div class="chat" id="chat" hidden><h2>Ask</h2>
+ <p class="cons" id="cons" hidden></p>
+ <div class="log" id="log"></div>
+ <form class="ask" id="askf"><input id="askq" placeholder="e.g. Lowest ceiling within 50 nm right now?" autocomplete="off"><button id="askb">Ask</button></form>
+</div>
+<div class="fig"><svg id="map"></svg></div>
+<div class="tabs"><button id="t1" class="on">Ranked routes</button><button id="t2">Selected route</button><button id="t3">Airports</button></div>
+<p class="note" id="minst"></p><div id="v1"></div><div id="v2" hidden></div><div id="v3" hidden></div>
+<p class="note">Approach lists: FAA d‑TPP metafile, cycle 2612, valid 26 Nov – 24 Dec 2026. Military fields and Class B excluded. Not for navigation — verify current charts, NOTAMs and minima. IMC is a rough estimate from reported/forecast cloud bases vs your cruise altitude; tops are unknown.</p>
+</main></div>
+<script>__CORE__</script>
+<script>
+{
+const C=IFRCore.init(__AIRPORTS__,__STATIONS__);C.initMinimums(__MINIMUMS__);const AP=C.airports,ST=C.stations,EQ=C.EQUIPMENT,cat=C.cat,nm=C.nm;
+const $=id=>document.getElementById(id),R=Math.PI/180;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const FCOL={VFR:"#2e9e44",MVFR:"#2f6fdb",IFR:"#d62f2f",LIFR:"#c01fb5"};
+let HOME=C.findAirport("KEDC"),WX={},AGENT={};
+$("eq").innerHTML=EQ.map(([k,l,on])=>`<label><input type="checkbox" id="e_${k}" ${on?"checked":""}>${l}</label>`).join("");
+function setHome(){const h=C.findAirport($("org").value);if(h)HOME=h;AP.forEach(a=>{a.d=nm(HOME.lat,HOME.lon,a.lat,a.lon)});return !!h}
+function P(){const g=id=>parseFloat($(id).value)||0;return{tas:g("tas"),alt:g("alt"),cr:g("cr")||500,ctas:g("ctas")||70,dr:g("dr")||500,gph:g("gph"),apm:g("apm"),taxi:g("taxi"),tin:g("tin")}}
+function opts(){const e={};EQ.forEach(([k])=>e[k]=$("e_"+k).checked);const fc=parseFloat($("fc").value),fv=parseFloat($("fv").value);
+ return Object.assign({home:HOME.id,depTime:new Date($("dep").value||Date.now()).getTime(),targetMin:+$("tgt").value*60,tolMin:+$("tol").value*60,napp:+$("napp").value,homeApproach:$("home").value==="1",allowRepeat:$("rep").value==="1",skipBC:$("nobc").value==="1",skipMil:$("nomil").value==="1",minFirstNm:+$("minA").value,equipment:e,profile:P(),weights:{I:+$("wI").value,V:+$("wV").value,T:+$("wT").value,P:+$("wP").value},whatIf:{c:isNaN(fc)?null:fc,v:isNaN(fv)?null:fv},personal:{ceilMargin:+$("pmc").value||0,visMargin:+$("pmv").value||0,floorC:+$("pfc").value||0,floorV:+$("pfv").value||0}},AGENT)}
+function build(){const r=C.plan(opts(),WX);r.e=r.opts.equipment;r.napp=r.opts.napp;return r}
+function rawFor(id){const r=C.rawFor($("wx").value,id);return{m:r.metar,t:r.taf||""}}
+const badge=st=>st?`<span class="go ${st.replace(/[ ]/g,"")}">${st}</span>`:"";
+const chk=c=>!c?"":`<p>${badge(c.status)} ${c.line?`${esc(c.line)} published ${esc(c.published)} · personal ${esc(c.personal)} · `:""}<span class="note">${esc(c.why)}</span></p>`;
+function wxBlock(a){let id=a.metar,r=rawFor(id),near="";
+ if(!r.m){let best=null;for(const k in WX){const p=ST[k];if(!p||!WX[k].metar)continue;const d=nm(a.lat,a.lon,p[0],p[1]);if(d<=30&&(!best||d<best.d))best={k,d}}
+  if(best){id=best.k;r=rawFor(id);near=` (nearest: ${id}, ${Math.round(best.d)} nm)`}}
+ return `<pre class="raw">${r.m?esc(r.m)+near:"No METAR"}${r.t?"\n"+esc(r.t):""}</pre>`}
+// UI
+let RES,sel=0;
+const hm=m=>`${Math.floor(m/60)}:${String(Math.round(m%60)).padStart(2,"0")}`;
+const pill=t=>`<span class="pill ${t.replace(/[ ]/g,"")}">${esc(t)}</span>`;
+function draw(){const s=$("map"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+ const r=RES&&RES.routes[sel];const k=Math.cos(HOME.lat*R),lat0=HOME.lat+.2,lon0=HOME.lon+.27,sc=Math.min(W/(5.2*k),H/3.6)*.95;
+ const X=lo=>W/2+(lo-lon0)*k*sc,Y=la=>H/2-(la-lat0)*sc;
+ const ring=n=>{const pts=[];for(let i=0;i<=72;i++){const b=i*5*R,dl=n/60;pts.push(`${X(HOME.lon+dl*Math.sin(b)/k)},${Y(HOME.lat+dl*Math.cos(b))}`)}return`<polyline points="${pts.join(" ")}" fill="none" stroke="var(--blue)" stroke-dasharray="5 5" opacity=".6"/>`};
+ let o=ring(50)+ring(100)+`<text x="${X(HOME.lon)+4}" y="${Y(HOME.lat+50/60)-4}" fill="var(--blue)" font-size="12">50 nm</text><text x="${X(HOME.lon)+4}" y="${Y(HOME.lat+100/60)-4}" fill="var(--blue)" font-size="12">100 nm</text>`;
+ if(r){const pts=[HOME,...r.s,HOME].map(a=>`${X(a.lon)},${Y(a.lat)}`).join(" ");o+=`<polyline points="${pts}" fill="none" stroke="var(--mag)" stroke-width="3" stroke-linejoin="round"/>`}
+ const t0m=Date.now();
+ AP.forEach(a=>{const u=RES?RES.U[a.id]:[];const kinds=new Set(u.map(x=>x.t)).size;const on=r&&r.s.includes(a);const x=X(a.lon),y=Y(a.lat);
+  const mw=WX[a.metar]&&WX[a.metar].metar;const fc=mw&&Math.abs(t0m-mw.t)<2.5*3600e3?cat(mw):"?";const col=FCOL[fc]||"var(--mut)";
+  o+=`<g data-id="${a.id}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${a===HOME?7:on?6:4}" fill="${col}" stroke="${a===HOME?"var(--ink)":"var(--card)"}" stroke-width="${a===HOME?2.5:1.5}"/>${(W>520||on||a===HOME)?`<text x="${x+7}" y="${y+4}" font-size="${on||a===HOME?13:11}" font-weight="${on?700:400}" fill="var(--ink)" opacity="${on||a===HOME?1:.75}">${a.id}</text>`:""}</g>`});
+ o+=`<g font-size="12" fill="var(--mut)"><text x="8" y="${H-102}">Current METAR</text>${[["VFR","VFR"],["MVFR","MVFR"],["IFR","IFR"],["LIFR","LIFR"],["?","No wx"]].map(([k,l],i)=>`<circle cx="14" cy="${H-86+i*18}" r="4" fill="${FCOL[k]||"var(--mut)"}"/><text x="24" y="${H-82+i*18}">${l}</text>`).join("")}</g>`;
+ s.innerHTML=o}
+const mapRO=new ResizeObserver(draw);mapRO.observe($("map"));
+function renderList(){const R1=RES.routes;
+ $("v1").innerHTML=R1.length?`<p class="note">${RES.widen?`None fit ±${$("tol").value} h. Closest within +${RES.widen} min:`:`${R1.length} routes fit · ${RES.napp} approaches. Top 15:`}</p>`+R1.slice(0,15).map((r,i)=>`<div class="rt ${i===sel?"on":""}" data-i="${i}"><div><b>${HOME.id} → ${r.s.map(a=>a.id).join(" → ")} → ${HOME.id}</b> ${badge(r.worst)}<div>${r.ch.map(c=>pill(c.t)).join("")}${r.lr?'<span class="pill">250 nm · 3 kinds</span>':""}</div></div><div class="num"><b>${hm(r.tot)}</b><div class="note">${hm(r.fly)} enroute · ${hm(r.nAp*P().apm)} appr · ${hm(P().taxi+P().tin)} ground</div><div class="note">${Math.round(r.dist)} nm · ${r.wx?`lowest ceil ${r.lowC>=90000?"none":r.lowC+" ft"} · IMC ~${Math.round(r.imc)} min`:"no wx"}</div></div></div>`).join(""):`<div class="card">No route fits. Change target time, approaches, or equipment.</div>`}
+function renderSel(){const r=RES.routes[sel];if(!r){$("v2").innerHTML="";return}const p=P();
+ const t0=new Date($("dep").value||Date.now());
+ $("v2").innerHTML=`<div class="card"><h2>${HOME.id} → ${r.s.map(a=>a.id).join(" → ")} → ${HOME.id}</h2><p>${hm(r.tot)} block · ${Math.round(r.dist)} nm direct · ~${r.fuel.toFixed(1)} gal (no reserve) · ${r.kinds} approach kind(s)</p><p>${badge(r.worst)} Alternate: ${r.alt.required==null?"unknown":r.alt.required?"<b>required</b>":"not required"} <span class=\"note\">(${esc(r.alt.why)})</span>${r.lr?" · meets 250 nm / 3 kinds (direct distance — 61.65 counts airway/ATC routing)":""}</p>
+ <div class="scroll"><table><tr><th>Leg</th><th class="num">nm</th><th class="num">TC°</th><th class="num">GS</th><th class="num">Time</th></tr>${r.legs.map(L=>`<tr><td>${L.A.id} → ${L.B.id}</td><td class="num">${L.d.toFixed(0)}</td><td class="num">${String(Math.round(L.c)).padStart(3,"0")}</td><td class="num">${Math.round(L.gs)}</td><td class="num">${hm(L.min)}</td></tr>`).join("")}<tr><td>Approaches ×${r.stops.length} @ ${p.apm} min</td><td></td><td></td><td></td><td class="num">${hm(r.stops.length*p.apm)}</td></tr><tr><td>Start → takeoff + landing → shutdown</td><td></td><td></td><td></td><td class="num">${hm(p.taxi+p.tin)}</td></tr><tr><th>Block</th><td></td><td></td><td></td><th class="num">${hm(r.tot)}</th></tr></table></div></div>
+ ${r.stops.map((a,i)=>{const w=r.stopWx[i]?.w;const all=RES.U[a.id];return`<div class="card"><h2>${a.id} · ${esc(a.name)}</h2><p class="note">${a.d.toFixed(0)} nm from ${HOME.id} · elev ${a.elev} ft · ETA ~${r.stopWx[i]?new Date(r.stopWx[i].t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"?"} · At ETA: ${w?`${cat(w)} (ceil ${w.c>=90000?"none":w.c+" ft"}, vis ${w.v??"?"} sm, ${esc(w.src)})`:"no data"}</p>
+ ${wxBlock(a)}${chk(r.checks&&r.checks[i])}<p>Suggested: ${pill(r.ch[i].t)} <b>${esc(r.ch[i].n)}</b>${r.ch[i].ov?" (GPS)":""}</p>
+ <p class="note">All published: ${a.iaps.map(n=>all.some(u=>u.n===n)?esc(n):`<span class="x">${esc(n)}</span>`).join(" · ")}</p>
+ <p class="note">Struck = not flyable with your equipment. ${$("e_waas").checked?"LPV/LNAV+V only where the chart publishes them.":""}</p></div>`}).join("")}`}
+function renderAp(){const e=RES.e;$("v3").innerHTML=`<div class="card scroll"><table class="stack"><thead><tr><th>Airport</th><th class="num">nm</th><th>Usable</th><th>Not usable</th></tr></thead><tbody>${[...AP].sort((a,b)=>a.d-b.d).map(a=>{const u=RES.U[a.id];const no=a.iaps.filter(n=>!u.some(x=>x.n===n));return`<tr><td><b>${a.id}</b> ${esc(a.name)}</td><td class="num">${a.d.toFixed(0)}</td><td>${[...new Set(u.map(x=>x.t))].map(pill).join("")||"—"}</td><td class="note">${no.map(esc).join("; ")||"—"}</td></tr>`}).join("")}</tbody></table></div>`}
+function run(){$("dep").value=$("ddate").value+"T"+($("dtime").value||"07:00");save();const okH=setHome();$("org").style.borderColor=okH?"":"var(--bad)";$("eqs").textContent="Equipment: "+EQ.filter(([k])=>$("e_"+k).checked).map(x=>x[1]).join(", ")+" · "+$("napp").value+" approaches · "+$("tas").value+" kt · "+$("alt").value+" ft";const ref=new Date($("dep").value||Date.now());WX=C.parseWx($("wx").value,Date.now());
+ const n=Object.keys(WX).length;$("wxs").textContent=n?`Parsed ${n} station(s): ${Object.keys(WX).join(" ")}`:"No weather parsed.";
+ RES=build();if(sel>=RES.routes.length)sel=0;renderList();renderSel();renderAp();draw();if(typeof fillMins==="function")fillMins()}
+// settings
+$("gear").onclick=()=>{$("set").hidden=false};$("cls").onclick=()=>{$("set").hidden=true};
+$("set").onclick=ev=>{if(ev.target.id==="set")$("set").hidden=true};
+document.addEventListener("keydown",ev=>{if(ev.key==="Escape")$("set").hidden=true});
+// tabs, events
+const show=k=>{["1","2","3"].forEach(i=>{$("v"+i).hidden=i!==k;$("t"+i).classList.toggle("on",i===k)})};
+["1","2","3"].forEach(i=>$("t"+i).onclick=()=>show(i));
+$("v1").onclick=ev=>{const d=ev.target.closest(".rt");if(!d)return;sel=+d.dataset.i;renderList();renderSel();draw();show("2");fillMins()};
+$("map").onclick=ev=>{const g=ev.target.closest("g[data-id]");if(!g)return;const i=RES.routes.findIndex(r=>r.s.some(a=>a.id===g.dataset.id));if(i>=0){sel=i;renderList();renderSel();draw()}};
+const ids=["org","tgt","tol","minA","napp","rep","nobc","nomil","pmc","pmv","pfc","pfv","dep","home","tas","alt","cr","ctas","dr","gph","apm","taxi","tin","fc","fv","wI","wV","wT","wP"];
+function save(){try{const o={};ids.forEach(i=>o[i]=$(i).value);EQ.forEach(([k])=>o["e_"+k]=$("e_"+k).checked);localStorage.setItem("ifrplan6",JSON.stringify(o))}catch(e){}}
+try{const o=JSON.parse(localStorage.getItem("ifrplan6")||"null");if(o){ids.forEach(i=>{if(o[i]!=null&&i!=="dep")$(i).value=o[i]});EQ.forEach(([k])=>{if(o["e_"+k]!=null)$("e_"+k).checked=o["e_"+k]})}}catch(e){}
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const dayOff=n=>{const d=new Date();d.setDate(d.getDate()+n);return ymd(d)};
+$("ddate").value=dayOff(new Date().getHours()>=12?1:0);$("dtime").value="07:00";
+document.querySelector(".qb").onclick=ev=>{const b=ev.target.closest("button");if(!b)return;
+ if(b.dataset.d!=null)$("ddate").value=dayOff(+b.dataset.d);
+ if(b.dataset.m!=null){const [h,m]=($("dtime").value||"07:00").split(":").map(Number);let t=(h*60+m+ +b.dataset.m+1440)%1440;$("dtime").value=`${String(Math.floor(t/60)).padStart(2,"0")}:${String(t%60).padStart(2,"0")}`}
+ run()};
+const idl=[...new Set(AP.map(a=>a.metar).concat(["KAUS","KSAT","KACT","KCLL","KGRK","KHYI","KBAZ","KSKF","KRND","KVCT"]))].join(",");
+$("wxl").innerHTML=`<a href="https://aviationweather.gov/api/data/metar?ids=${idl}&format=raw" target="_blank" rel="noopener">METARs</a> · <a href="https://aviationweather.gov/api/data/taf?ids=${idl}&format=raw" target="_blank" rel="noopener">TAFs</a>`;
+let tm;document.querySelectorAll("aside input,aside select,aside textarea").forEach(el=>el.addEventListener("input",()=>{clearTimeout(tm);tm=setTimeout(run,250)}));
+// ---- chat agent (local server only)
+let HIST=[];
+function consText(){const p=[];if(AGENT.require&&AGENT.require.length)p.push("require "+AGENT.require.join(", "));if(AGENT.include&&AGENT.include.length)p.push("include "+AGENT.include.join(", "));if(AGENT.exclude&&AGENT.exclude.length)p.push("exclude "+AGENT.exclude.join(", "));if(AGENT.latestReturn)p.push("back by "+new Date(AGENT.latestReturn).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));return p.join(" · ")}
+function showCons(){const t=consText();$("cons").hidden=!t;$("cons").innerHTML=t?`Agent constraints: ${esc(t)} <button type="button" class="ghost" id="consx">Clear</button>`:"";if(t)$("consx").onclick=()=>{AGENT={};showCons();run()}}
+function addMsg(role,text,tools){const d=document.createElement("div");d.className="msg "+(role==="user"?"u":"a");d.textContent=text;if(tools&&tools.length){const t=document.createElement("span");t.className="tools";t.textContent="Tools: "+tools.join(", ");d.appendChild(t)}$("log").appendChild(d);$("log").scrollTop=1e9;return d}
+const pad=n=>String(n).padStart(2,"0");
+function applyOpts(ap){if(!ap||!ap.opts)return;const o=ap.opts,d=new Date(o.depTime);
+ $("ddate").value=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;$("dtime").value=`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+ $("tgt").value=+(o.targetMin/60).toFixed(2);$("tol").value=+(o.tolMin/60).toFixed(2);$("napp").value=o.napp;$("org").value=o.home;
+ EQ.forEach(([k])=>{if(o.equipment&&k in o.equipment)$("e_"+k).checked=!!o.equipment[k]});
+ $("rep").value=o.allowRepeat?"1":"0";$("nobc").value=o.skipBC?"1":"0";$("nomil").value=o.skipMil?"1":"0";
+ AGENT={};["require","include","exclude"].forEach(k=>{if(o[k]&&o[k].length)AGENT[k]=o[k]});if(o.latestReturn)AGENT.latestReturn=o.latestReturn;
+ showCons();run();
+ if(ap.route){const i=RES.routes.findIndex(r=>r.s.map(a=>a.id).join()===ap.route.join());if(i>=0){sel=i;renderList();renderSel();draw();show("2")}}}
+$("askf").onsubmit=async ev=>{ev.preventDefault();const q=$("askq").value.trim();if(!q)return;$("askq").value="";addMsg("user",q);HIST.push({role:"user",content:q});
+ const wait=addMsg("assistant","Thinking…");$("askb").disabled=true;
+ try{const r=await fetch("/api/agent",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({history:HIST,settings:opts()})});const j=await r.json();
+  if(!r.ok)throw new Error(j.error||("HTTP "+r.status));wait.remove();addMsg("assistant",j.reply||"(no reply)",(j.trace||[]).map(t=>t.tool));HIST.push({role:"assistant",content:j.reply||""});applyOpts(j.apply)}
+ catch(e){wait.textContent="Error: "+e.message;HIST.pop()}finally{$("askb").disabled=false}};
+let CANX=false;const ASKED=new Set();
+// Read missing approach minimums on demand (server asks Claude once per plate, cached for the chart cycle).
+async function fillMins(){if(!CANX||!RES)return;const rs=[RES.routes[sel],...RES.routes.slice(0,5)].filter(Boolean);
+ const items=[];rs.forEach(r=>r.stops.forEach((s,i)=>{const k=s.id+"|"+r.ch[i].n;if(!C.platesFor(s.id,r.ch[i].n)&&!ASKED.has(k)){ASKED.add(k);items.push({airport:s.id,procedure:r.ch[i].n})}}));
+ if(!items.length)return;$("minst").textContent=`Reading ${items.length} approach plate(s)…`;
+ try{const r=await fetch("/api/minimums",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({items})});const j=await r.json();if(r.ok){C.initMinimums(j.db);$("minst").textContent=j.added?`Read ${j.added} plate(s).`:"";run()}else $("minst").textContent=j.error||""}catch(e){$("minst").textContent=""}}
+if(location.protocol!=="file:"&&window.fetch)fetch("/api/agent").then(r=>r.ok?r.json():null).then(j=>{if(j&&j.enabled){$("chat").hidden=false;CANX=true;fillMins()}}).catch(()=>{});
+run();
+// live weather via local server (same origin /wx)
+async function live(){try{const r=await fetch("/wx?ids="+encodeURIComponent(idl),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);const tx=await r.text();
+ $("wx").value=tx;$("wxr").hidden=false;$("wxl").hidden=true;$("wxm").textContent="Live from aviationweather.gov · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});run()}
+ catch(e){if(!$("wxr").hidden)$("wxm").textContent="Refresh failed: "+e.message}}
+$("wxr").onclick=live;
+if(location.protocol!=="file:")live();
+}
+</script></body></html>

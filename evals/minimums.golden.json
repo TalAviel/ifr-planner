@@ -1,0 +1,25 @@
+{
+  "_note": "Category A minimums read by hand from FAA d-TPP plates, cycle 2612. alt = DA/MDA (ft MSL), height = HAT/HAA (ft), vis in statute miles.",
+  "05891R13.PDF": { "airport": "KEDC", "procedure": "RNAV (GPS) RWY 13", "faf_to_map_nm": null, "lines": [
+    { "kind": "LPV", "alt": 870, "height": 250, "vis": 0.75 },
+    { "kind": "LNAV/VNAV", "alt": 1080, "height": 460, "vis": 1.375 },
+    { "kind": "LNAV", "alt": 1080, "height": 460, "vis": 1 },
+    { "kind": "CIRCLING", "alt": 1140, "height": 520, "vis": 1 } ] },
+  "00928IL35.PDF": { "airport": "KCLL", "procedure": "ILS OR LOC RWY 35", "faf_to_map_nm": 5.1, "lines": [
+    { "kind": "ILS", "alt": 511, "height": 200, "vis": 0.5 },
+    { "kind": "LOC", "alt": 760, "height": 449, "vis": 0.5 },
+    { "kind": "CIRCLING", "alt": 860, "height": 539, "vis": 1 } ] },
+  "00928LBC17.PDF": { "airport": "KCLL", "procedure": "LOC BC RWY 17", "faf_to_map_nm": 4.3, "lines": [
+    { "kind": "LOC", "alt": 940, "height": 619, "vis": 1 },
+    { "kind": "CIRCLING", "alt": 940, "height": 619, "vis": 1 } ] },
+  "00439V14.PDF": { "airport": "KACT", "procedure": "VOR RWY 14", "faf_to_map_nm": 3.1, "lines": [
+    { "kind": "VOR", "alt": 900, "height": 387, "vis": 1 },
+    { "kind": "CIRCLING", "alt": 940, "height": 424, "vis": 1 } ] },
+  "06267VA.PDF": { "airport": "KLZZ", "procedure": "VOR-A", "faf_to_map_nm": 5.2, "lines": [
+    { "kind": "CIRCLING", "alt": 1680, "height": 466, "vis": 1 } ] },
+  "00502R13.PDF": { "airport": "KHYI", "procedure": "RNAV (GPS) RWY 13", "faf_to_map_nm": null, "lines": [
+    { "kind": "LPV", "alt": 793, "height": 200, "vis": 0.75 },
+    { "kind": "LNAV/VNAV", "alt": 946, "height": 353, "vis": 0.75 },
+    { "kind": "LNAV", "alt": 1120, "height": 527, "vis": 0.75 },
+    { "kind": "CIRCLING", "alt": 1120, "height": 525, "vis": 1 } ] }
+}
