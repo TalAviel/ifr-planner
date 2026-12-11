@@ -14,7 +14,7 @@
 
   const DEFAULTS = {
     home: "KEDC", depTime: null, targetMin: 120, tolMin: 30, napp: 3, homeApproach: true,
-    allowRepeat: false, skipBC: true, skipMil: false, minFirstNm: 50,
+    allowRepeat: false, skipBC: true, skipMil: false, minFirstNm: 50, maxNm: 75,
     equipment: { gps: true, waas: true, vor: false, loc: true, gs: true, dme: false, adf: false },
     profile: { tas: 105, alt: 5000, cr: 600, ctas: 75, dr: 500, gph: 8.5, apm: 15, taxi: 10, tin: 5 },
     weights: { I: 6, V: 6, T: 4, P: 2 },
@@ -178,7 +178,7 @@
     const nS = o.napp - (o.homeApproach ? 1 : 0);
     const U = {}; AP.forEach(a => U[a.id] = usable(a, e));
     const dist0 = a => nm(HOME.lat, HOME.lon, a.lat, a.lon);
-    const ok = AP.filter(a => a !== HOME && U[a.id].length && !(o.skipBC && BC.has(a.id)) && !(o.skipMil && MIL.has(a.id)) && !o.exclude.includes(a.id));
+    const ok = AP.filter(a => a !== HOME && dist0(a) <= (+o.maxNm || 1e9) && U[a.id].length && !(o.skipBC && BC.has(a.id)) && !(o.skipMil && MIL.has(a.id)) && !o.exclude.includes(a.id));
     const routes = []; let widen = 0;
     if (nS < 1) return { home: HOME, routes, U, opts: o, widen };
     const leg0 = (A, B) => leg(A, B, p).min, fixed = p.taxi + p.tin + o.napp * p.apm;

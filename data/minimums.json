@@ -506,6 +506,57 @@
     "text_checked": true,
     "issues": []
    }
+  },
+  "05772R1.PDF": {
+   "airport": "KBMQ",
+   "procedure": "RNAV (GPS) RWY 01",
+   "lines": [
+    {
+     "label": "LNAV MDA",
+     "kind": "LNAV",
+     "na": false,
+     "alt": 1660,
+     "height": 391,
+     "vis_text": "1 1/4",
+     "vis": 1.25
+    }
+   ],
+   "faf_to_map_nm": null,
+   "notes": "Chart shows 1660-1 1/4 391 (400-1 1/4) for Categories A-C combined; Category D is NA. When local altimeter setting not received, use Lago Vista altimeter setting and increase all MDA 60 feet. Rwy 1 helicopter visibility reduction below 3/4 SM NA.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
+  },
+  "05344L1.PDF": {
+   "airport": "KILE",
+   "procedure": "LOC RWY 01",
+   "lines": [
+    {
+     "label": "S-1",
+     "kind": "LOC",
+     "na": false,
+     "alt": 1160,
+     "height": 317,
+     "vis_text": "1",
+     "vis": 1
+    },
+    {
+     "label": "CIRCLING",
+     "kind": "CIRCLING",
+     "na": false,
+     "alt": 1300,
+     "height": 452,
+     "vis_text": "1",
+     "vis": 1
+    }
+   ],
+   "faf_to_map_nm": 3.6,
+   "notes": "Straight-in S-1 minimums 1160-1 (HAT 317, printed as 400-1 for the civil ceiling/visibility). Circling 1300-1 (HAA 452, printed 500-1). Circling Rwy 19 NA at night. ADF required. Category D NA.",
+   "check": {
+    "text_checked": true,
+    "issues": []
+   }
   }
  },
  "cycle": "2612",
