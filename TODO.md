@@ -2,11 +2,14 @@
 
 ## High priority
 
-- Approach choice and time per approach from runway in use + FAA CIFP. Plan: [docs/plan-approach-time.md](docs/plan-approach-time.md).
-- Real-world map (FAA chart tiles, zoom/pan, layers, plates, airport sketches, approach paths). Plan: [docs/plan-map.md](docs/plan-map.md).
+- Run `npm run cifp -- --download 261126` to get approach paths for all airports (only a 13-airport sample is checked in).
+- Approach plates on the map: plates are GeoPDFs but the geo-reference covers the whole page, so the plan view must be found and cropped; needs a PDF renderer (pdf.js) and a server proxy (aeronav has no CORS). See docs/plan-map.md.
+- Calibrate approach timing against more real flights (model: 141 min vs 150 flown for KEDC > KCLL > T74 > KEDC).
 
 ## Done
 
+- Approach time from FAA CIFP paths; runway in use from forecast wind picks straight-in vs circling (docs/plan-approach-time.md).
+- Pan/zoom map on FAA IFR low / sectional tiles, approach paths and runway sketches (docs/plan-map.md).
 - FAA NASR runways/airports replace OurAirports (cycle 2026-11-26, `npm run nasr`). KEDC 16/34 removed (closed). Also fixed stale runways at KCFD, KT92, KHDO, KTX2, KBBD, KDWH.
 
 ## Later

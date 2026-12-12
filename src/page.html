@@ -91,7 +91,7 @@ a{color:var(--blue)}
   </div><p class="note">Uses the best line your equipment allows (WAAS → LPV, else LNAV; ILS; LOC; circling).</p></div>
   <div class="card"><h2>Route rules</h2><div class="g2">
    <label>Min 1st leg (nm)<input id="minA" type="number" value="50"></label>
-   <label>Max distance from home (nm)<input id="maxnm" type="number" step="5" value="75"></label>
+   <label>Max distance from home (nm)<input id="maxnm" type="number" step="5" value="75" onchange="VIEW=null"></label>
    <label>Approaches per flight<input id="napp" type="number" min="1" max="4" value="3"></label>
    <label>Skip military / joint‑use<select id="nomil"><option value="0" selected>No</option><option value="1">Yes</option></select></label>
    <label>Skip Class B/C airports<select id="nobc"><option value="1" selected>Yes</option><option value="0">No</option></select></label>
@@ -112,8 +112,12 @@ a{color:var(--blue)}
 </aside>
 <main>
 <style>
-.fig{position:relative;height:clamp(320px,52vw,520px);background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig{position:relative;height:clamp(360px,56vw,640px);background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}.fig svg:active{cursor:grabbing}
+#tiles{position:absolute;inset:0;overflow:hidden}#tiles img{position:absolute;max-width:none;user-select:none;pointer-events:none}
+.halo{paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.mc{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:3px 6px;font-size:12px;white-space:nowrap}
+.mc button{min-height:28px;padding:0 9px;font-size:14px}.mc select{min-height:28px;font-size:12px;padding:0 4px}.mc label{display:flex!important;flex-direction:row!important;align-items:center;gap:4px;margin:0 3px;font-size:12px;color:var(--ink)}.mc label input{width:auto!important;min-height:0!important;margin:0}.mc select{width:auto!important}
 .tabs{display:flex;gap:6px;margin:14px 0 8px}.tabs button{background:transparent;color:var(--blue)}.tabs button.on{background:var(--blue);color:#fff}
 .rt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);margin-bottom:8px;cursor:pointer}
 .rt.on{border-color:var(--mag);box-shadow:0 0 0 1px var(--mag)}
@@ -154,7 +158,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 6px;b
 </style>
 <style>.mt{position:absolute;left:10px;bottom:132px;z-index:2;display:flex;gap:0;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .mt button{border:0;border-radius:0;background:transparent;color:var(--blue);padding:4px 12px;min-height:32px;font-size:13px}.mt button.on{background:var(--blue);color:#fff}</style>
-<div class="fig"><div class="mt" id="mt"><button type="button" data-m="dep" class="on">At departure</button><button type="button" data-m="now">Now</button></div><svg id="map"></svg><div class="ov" id="ovL" hidden></div><div class="ov" id="ovR" hidden></div></div>
+<div class="fig"><div class="mt" id="mt"><button type="button" data-m="dep" class="on">At departure</button><button type="button" data-m="now">Now</button></div><div id="tiles" aria-hidden="true"></div><svg id="map"></svg><div class="mc" id="mc"><button type="button" data-z="-1" aria-label="Zoom out">−</button><button type="button" data-z="1" aria-label="Zoom in">+</button><button type="button" data-z="fit">Fit</button><select id="mbase" aria-label="Base map"><option value="ifr">IFR low</option><option value="sec">Sectional</option><option value="none">Plain</option></select><label><input type="checkbox" id="mpaths"> Approach paths</label><label><input type="checkbox" id="mrwy"> Runways</label></div><div class="ov" id="ovL" hidden></div><div class="ov" id="ovR" hidden></div></div>
 <div id="apcard" hidden style="margin-top:10px"></div>
 <div class="tabs"><button id="t1" class="on">Ranked routes</button><button id="t2">Selected route</button><button id="t3">Airports</button></div>
 <p class="note" id="minst"></p><div id="v1"></div><div id="v2" hidden></div><div id="v3" hidden></div>
@@ -169,7 +173,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const FCOL={VFR:"#2e9e44",MVFR:"#2f6fdb",IFR:"#d62f2f",LIFR:"#c01fb5"};
 let HOME=C.findAirport("KEDC"),WX={},AGENT={};
 $("eq").innerHTML=EQ.map(([k,l,on])=>`<label><input type="checkbox" id="e_${k}" ${on?"checked":""}>${l}</label>`).join("");
-function setHome(){const h=C.findAirport($("org").value);if(h)HOME=h;AP.forEach(a=>{a.d=nm(HOME.lat,HOME.lon,a.lat,a.lon)});return !!h}
+function setHome(){const h=C.findAirport($("org").value);if(h&&h!==HOME)VIEW=null;if(h)HOME=h;AP.forEach(a=>{a.d=nm(HOME.lat,HOME.lon,a.lat,a.lon)});return !!h}
 function P(){const g=id=>parseFloat($(id).value)||0;return{tas:g("tas"),alt:g("alt"),cr:g("cr")||500,ctas:g("ctas")||70,dr:g("dr")||500,gph:g("gph"),apm:g("apm"),taxi:g("taxi"),tin:g("tin"),aspd:g("aspd")||90,vecNm:g("vecnm"),vecMin:g("vecmin"),circMin:g("circmin"),ptMin:3,shortMissMin:2}}
 function opts(){const e={};EQ.forEach(([k])=>e[k]=$("e_"+k).checked);const fc=parseFloat($("fc").value),fv=parseFloat($("fv").value);
  return Object.assign({home:HOME.id,depTime:new Date($("dep").value||Date.now()).getTime(),targetMin:+$("tgt").value*60,tolMin:+$("tol").value*60,napp:+$("napp").value,homeApproach:$("home").value==="1",allowRepeat:$("rep").value==="1",skipBC:$("nobc").value==="1",skipMil:$("nomil").value==="1",minFirstNm:+$("minA").value,maxNm:+$("maxnm").value||75,equipment:e,profile:P(),weights:{I:+$("wI").value,V:+$("wV").value,T:+$("wT").value,P:+$("wP").value},whatIf:{c:isNaN(fc)?null:fc,v:isNaN(fv)?null:fv},apMode:$("apmode").value,missedMode:$("mmode").value,windRunway:$("wrw").value==="1",maxXw:+$("mxw").value||15,maxTw:+$("mtw").value||0,personal:{ceilMargin:+$("pmc").value||0,visMargin:+$("pmv").value||0,floorC:+$("pfc").value||0,floorV:+$("pfv").value||0}},AGENT)}
@@ -188,18 +192,51 @@ let RES,sel=0;
 const hm=m=>`${Math.floor(m/60)}:${String(Math.round(m%60)).padStart(2,"0")}`;
 const pill=t=>`<span class="pill ${t.replace(/[ ]/g,"")}">${esc(t)}</span>`;
 let MAPT="dep";
-function draw(){const s=$("map"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
- const r=RES&&RES.routes[sel];const MX=+$("maxnm").value||75,k=Math.cos(HOME.lat*R),lat0=HOME.lat,lon0=HOME.lon,span=2*MX/60*1.12,sc=Math.min(W/(span*k),H/span);
- const X=lo=>W/2+(lo-lon0)*k*sc,Y=la=>H/2-(la-lat0)*sc;
- const ring=n=>{const pts=[];for(let i=0;i<=72;i++){const b=i*5*R,dl=n/60;pts.push(`${X(HOME.lon+dl*Math.sin(b)/k)},${Y(HOME.lat+dl*Math.cos(b))}`)}return`<polyline points="${pts.join(" ")}" fill="none" stroke="var(--blue)" stroke-dasharray="5 5" opacity=".6"/>`};
- let o=[50,MX].filter((n,i,a)=>n<=MX&&a.indexOf(n)===i).map(n=>ring(n)+`<text x="${X(HOME.lon)+4}" y="${Y(HOME.lat+n/60)-4}" fill="var(--blue)" font-size="12">${n} nm</text>`).join("");
- if(r){const pts=[HOME,...r.s,HOME].map(a=>`${X(a.lon)},${Y(a.lat)}`).join(" ");o+=`<polyline points="${pts}" fill="none" stroke="var(--mag)" stroke-width="3" stroke-linejoin="round"/>`}
- const t0m=Date.now(),tDep=new Date($("dep").value||Date.now()).getTime();
- AP.forEach(a=>{if(a!==HOME&&a.d>MX)return;const u=RES?RES.U[a.id]:[];const kinds=new Set(u.map(x=>x.t)).size;const on=r&&r.s.includes(a);const x=X(a.lon),y=Y(a.lat);
-  const mw=WX[a.metar]&&WX[a.metar].metar;const si=r&&MAPT==="dep"?r.stops.indexOf(a):-1;const fc=si>=0?cat(r.stopWx[si]&&r.stopWx[si].w):cat(C.wxAt(WX,a,MAPT==="now"?t0m:tDep,opts().whatIf));const col=FCOL[fc]||"var(--mut)";
-  o+=`<g data-id="${a.id}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${a===HOME?7:on||a.id===AIRSEL?6:4}" fill="${col}" stroke="${a===HOME||a.id===AIRSEL?"var(--ink)":"var(--card)"}" stroke-width="${a===HOME||a.id===AIRSEL?2.5:1.5}"/>${(W>520||on||a===HOME)?`<text x="${x+7}" y="${y+4}" font-size="${on||a===HOME?13:11}" font-weight="${on?700:400}" fill="var(--ink)" opacity="${on||a===HOME?1:.75}">${a.id}</text>`:""}</g>`});
- o+=`<g font-size="12" fill="var(--mut)"><text x="8" y="${H-120}" font-weight="600" fill="var(--ink)">${MAPT==="now"?"Weather: now (live)":"Weather: forecast at departure, "+new Date(tDep).toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit"})}</text><text x="8" y="${H-104}">${MAPT==="dep"?(r?"not live · route stops: at their ETA":"not live"):""}</text>${[["VFR","VFR"],["MVFR","MVFR"],["IFR","IFR"],["LIFR","LIFR"],["?","No wx"]].map(([k,l],i)=>`<circle cx="14" cy="${H-86+i*18}" r="4" fill="${FCOL[k]||"var(--mut)"}"/><text x="24" y="${H-82+i*18}">${l}</text>`).join("")}</g>`;
- s.innerHTML=o;overlay(r,W,H)}
+// ---- Map: Web Mercator view, FAA chart tiles underneath, our layers in SVG on top.
+// IFR low: level 12 tiles are empty here (checked KEDC, KTPL, KCLL, KIAH), so level 11 is scaled up.
+const TS=256,TILE="https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/",
+ BASES={ifr:{svc:"IFR_AreaLow",min:7,max:11,label:"IFR low"},sec:{svc:"VFR_Sectional",min:8,max:12,label:"Sectional"},none:{label:"Plain"}};
+const mx=(lon,z)=>(lon+180)/360*TS*2**z,my=(lat,z)=>{const q=Math.sin(lat*R);return(.5-Math.log((1+q)/(1-q))/(4*Math.PI))*TS*2**z};
+let VIEW=null,LAY=(()=>{try{return Object.assign({base:"ifr",paths:true,rwy:true},JSON.parse(localStorage.getItem("ifrmap1")||"{}"))}catch(e){return{base:"ifr",paths:true,rwy:true}}})();
+const saveLay=()=>{try{localStorage.setItem("ifrmap1",JSON.stringify(LAY))}catch(e){}};
+function fitView(W,H){const MX=+$("maxnm").value||75,pxnm0=TS/(21600*Math.cos(HOME.lat*R)),z=Math.log2(Math.min(W,H)/(2*MX*1.12*pxnm0));VIEW={z,cx:mx(HOME.lon,z),cy:my(HOME.lat,z)}}
+function zoomAt(f,ax,ay){const s=$("map"),W=s.clientWidth,H=s.clientHeight,z2=Math.max(5,Math.min(15,VIEW.z+Math.log2(f))),k=2**(z2-VIEW.z);
+ const wx=VIEW.cx+(ax-W/2),wy=VIEW.cy+(ay-H/2);VIEW={z:z2,cx:wx*k-(ax-W/2),cy:wy*k-(ay-H/2)};drawMap()}
+function drawTiles(W,H){const el=$("tiles"),B=BASES[LAY.base];if(!B||!B.svc||VIEW.z<B.min-1.5){el.innerHTML="";el.dataset.k="";return}
+ const tz=Math.max(B.min,Math.min(B.max,Math.round(VIEW.z))),sc=2**(VIEW.z-tz),ts=TS*sc,x0=VIEW.cx-W/2,y0=VIEW.cy-H/2,n=2**tz;
+ const want=new Map();for(let ty=Math.floor(y0/ts);ty<=Math.floor((y0+H)/ts);ty++)for(let tx=Math.floor(x0/ts);tx<=Math.floor((x0+W)/ts);tx++){if(ty<0||ty>=n)continue;const xx=((tx%n)+n)%n;want.set(`${B.svc}/${tz}/${ty}/${xx}`,[tx*ts-x0,ty*ts-y0])}
+ const have=new Map([...el.children].map(im=>[im.dataset.k,im]));
+ for(const [k,im] of have)if(!want.has(k))im.remove();
+ for(const [k,[x,y]] of want){let im=have.get(k);if(!im){im=new Image();im.dataset.k=k;im.alt="";im.decoding="async";im.draggable=false;im.src=TILE+k.replace(/^([^/]+)\//,"$1/MapServer/tile/");el.appendChild(im)}
+  im.style.cssText=`left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${(ts+.5).toFixed(1)}px;height:${(ts+.5).toFixed(1)}px`}}
+// The flown path of the selected route: enroute legs to each approach, the approach, its missed approach.
+function flightPath(r){const segs=[];let cur=HOME;r.stops.forEach((a,i)=>{const ap=r.aps&&r.aps[i];if(!ap||ap.src!=="CIFP"){segs.push({k:"leg",pts:[cur,a]});cur=a;return}
+  segs.push({k:"leg",pts:[cur,ap.start]},{k:"app",pts:ap.pts,stop:a},{k:"miss",pts:ap.mpts});cur=ap.mpts[ap.mpts.length-1]});
+ if(cur!==HOME&&!(r.stops[r.stops.length-1]===HOME))segs.push({k:"leg",pts:[cur,HOME]});return segs}
+function drawMap(){const s=$("map"),W=s.clientWidth,H=s.clientHeight;if(!W)return;if(!VIEW)fitView(W,H);
+ const r=RES&&RES.routes[sel],MX=+$("maxnm").value||75,z=VIEW.z,X=lo=>W/2+mx(lo,z)-VIEW.cx,Y=la=>H/2+my(la,z)-VIEW.cy,k=Math.cos(HOME.lat*R),f=v=>v.toFixed(1);
+ drawTiles(W,H);const onChart=BASES[LAY.base].svc&&z>=BASES[LAY.base].min-1.5;
+ const ring=n=>{const pts=[];for(let i=0;i<=72;i++){const b=i*5*R,dl=n/60;pts.push(`${f(X(HOME.lon+dl*Math.sin(b)/k))},${f(Y(HOME.lat+dl*Math.cos(b)))}`)}return`<polyline points="${pts.join(" ")}" fill="none" stroke="var(--blue)" stroke-dasharray="5 5" opacity=".6"/>`};
+ let o=[50,MX].filter((n,i,a)=>n<=MX&&a.indexOf(n)===i).map(n=>ring(n)+`<text class="halo" x="${f(X(HOME.lon)+4)}" y="${f(Y(HOME.lat+n/60)-4)}" fill="var(--blue)" font-size="12">${n} nm</text>`).join("");
+ // Runway sketches from FAA NASR runway ends (zoomed in).
+ if(LAY.rwy&&z>=10.5){const mpp=156543.03*Math.cos(HOME.lat*R)/2**z;
+  AP.forEach(a=>{const ax=X(a.lon),ay=Y(a.lat);if(ax<-200||ay<-200||ax>W+200||ay>H+200)return;
+   for(const rw of a.rwys||[]){if(!rw.thr)continue;const [p,q]=rw.thr,x1=X(p[1]),y1=Y(p[0]),x2=X(q[1]),y2=Y(q[0]);
+    o+=`<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="var(--ink)" stroke-width="${Math.max(2.5,(rw.wid||75)*.3048/mpp).toFixed(1)}" opacity=".85"/>`;
+    if(z>=12)rw.ends.forEach((id,i)=>{const P=i?[x2,y2]:[x1,y1],Q=i?[x1,y1]:[x2,y2],dx=P[0]-Q[0],dy=P[1]-Q[1],n=Math.hypot(dx,dy)||1;o+=`<text class="halo" x="${f(P[0]+dx/n*12)}" y="${f(P[1]+dy/n*12+4)}" font-size="11" text-anchor="middle" fill="var(--ink)">${esc(id)}</text>`})}})}
+ // Selected route: real flown path when coded procedures are known.
+ if(r){for(const g of flightPath(r)){const pts=g.pts.map(q=>`${f(X(q.lon))},${f(Y(q.lat))}`).join(" ");
+   if(g.k==="leg"||!LAY.paths)o+=g.k==="leg"?`<polyline points="${pts}" fill="none" stroke="var(--mag)" stroke-width="3" stroke-linejoin="round" opacity=".9"/>`:"";
+   else o+=`<polyline points="${pts}" fill="none" stroke="${g.k==="app"?"#2e9e44":"var(--mag)"}" stroke-width="${g.k==="app"?3.5:2.5}" stroke-linejoin="round"${g.k==="miss"?' stroke-dasharray="6 5"':""}/>`;
+   if(LAY.paths&&g.k!=="leg"&&z>=9)g.pts.forEach(q=>{if(!q.fix||q.fix==="vectors"||/^RW/.test(q.fix))return;o+=`<circle cx="${f(X(q.lon))}" cy="${f(Y(q.lat))}" r="2.5" fill="var(--card)" stroke="var(--ink)"/><text class="halo" x="${f(X(q.lon)+5)}" y="${f(Y(q.lat)-4)}" font-size="10" fill="var(--ink)">${esc(q.fix)}${q.role==="F"?" (FAF)":""}</text>`})}}
+ const t0m=Date.now(),tDep=new Date($("dep").value||Date.now()).getTime(),wi=opts().whatIf,showLbl=W>520&&z>=7.2;
+ AP.forEach(a=>{if(a!==HOME&&a.d>MX)return;const x=X(a.lon),y=Y(a.lat);if(x<-20||y<-20||x>W+20||y>H+20)return;const on=r&&r.s.includes(a);
+  const si=r&&MAPT==="dep"?r.stops.indexOf(a):-1;const fc=si>=0?cat(r.stopWx[si]&&r.stopWx[si].w):cat(C.wxAt(WX,a,MAPT==="now"?t0m:tDep,wi));const col=FCOL[fc]||"var(--mut)";
+  o+=`<g data-id="${a.id}" style="cursor:pointer"><circle cx="${f(x)}" cy="${f(y)}" r="${z>=11.5?3.5:a===HOME?7:on||a.id===AIRSEL?6:4.5}" fill="${col}" stroke="${a===HOME||a.id===AIRSEL?"var(--ink)":"#fff"}" stroke-width="${a===HOME||a.id===AIRSEL?2.5:1.5}"/>${(showLbl||on||a===HOME)?`<text class="halo" x="${f(x+8)}" y="${f(y+4)}" font-size="${on||a===HOME?13:11}" font-weight="${on?700:500}" fill="var(--ink)">${a.id}</text>`:""}</g>`});
+ o+=`<g font-size="12" fill="var(--mut)"><text class="halo" x="8" y="${H-120}" font-weight="600" fill="var(--ink)">${MAPT==="now"?"Weather: now (live)":"Weather: forecast at departure, "+new Date(tDep).toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit"})}</text><text class="halo" x="8" y="${H-104}">${MAPT==="dep"?(r?"not live · route stops: at their ETA":"not live"):""}</text>${[["VFR","VFR"],["MVFR","MVFR"],["IFR","IFR"],["LIFR","LIFR"],["?","No wx"]].map(([k,l],i)=>`<circle cx="14" cy="${H-86+i*18}" r="4" fill="${FCOL[k]||"var(--mut)"}"/><text class="halo" x="24" y="${H-82+i*18}">${l}</text>`).join("")}</g>`;
+ if(onChart)o+=`<text class="halo" x="${W-6}" y="${H-6}" text-anchor="end" font-size="10" fill="var(--mut)">Charts: FAA Aeronautical Information Services · not for navigation</text>`;
+ s.innerHTML=o}
+function draw(){drawMap();const s=$("map");overlay(RES&&RES.routes[sel],s.clientWidth,s.clientHeight)}
 let AIRSEL=null;const DTPP="2612";
 function wxTimeFor(a){const r=RES&&RES.routes[sel];if(MAPT==="now")return{t:Date.now(),label:"now"};const i=r?r.stops.indexOf(a):-1;
  if(i>=0&&r.stopWx[i])return{t:r.stopWx[i].t,label:"at ETA "+new Date(r.stopWx[i].t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})};
@@ -319,6 +356,19 @@ const show=k=>{["1","2","3"].forEach(i=>{$("v"+i).hidden=i!==k;$("t"+i).classLis
 ["1","2","3"].forEach(i=>$("t"+i).onclick=()=>show(i));
 $("v1").onclick=ev=>{const d=ev.target.closest(".rt");if(!d)return;sel=+d.dataset.i;renderList();renderSel();draw();show("2");fillMins()};
 $("v3").onclick=ev=>{const l=ev.target.closest("[data-ap]");if(!l)return;ev.preventDefault();AIRSEL=l.dataset.ap;draw();fillMins();$("map").scrollIntoView({behavior:"smooth",block:"center"})};
+// Pan (drag), zoom (wheel, pinch, buttons). A drag never counts as a click.
+{const sv=$("map"),P0=new Map();let drag=null,moved=false,pinch=null;
+ sv.addEventListener("pointerdown",e=>{P0.set(e.pointerId,[e.clientX,e.clientY]);sv.setPointerCapture(e.pointerId);moved=false;drag=[e.clientX,e.clientY];
+  if(P0.size===2){const [a,b]=[...P0.values()];pinch=Math.hypot(a[0]-b[0],a[1]-b[1])}});
+ sv.addEventListener("pointermove",e=>{if(!P0.has(e.pointerId))return;P0.set(e.pointerId,[e.clientX,e.clientY]);
+  if(P0.size===2&&pinch){const [a,b]=[...P0.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),rc=sv.getBoundingClientRect();if(Math.abs(d/pinch-1)>.02){zoomAt(d/pinch,(a[0]+b[0])/2-rc.left,(a[1]+b[1])/2-rc.top);pinch=d;moved=true}return}
+  if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];if(!moved&&Math.hypot(dx,dy)<4)return;moved=true;VIEW.cx-=dx;VIEW.cy-=dy;drag=[e.clientX,e.clientY];drawMap()});
+ const up=e=>{P0.delete(e.pointerId);if(P0.size<2)pinch=null;if(!P0.size)drag=null};sv.addEventListener("pointerup",up);sv.addEventListener("pointercancel",up);
+ sv.addEventListener("wheel",e=>{e.preventDefault();const rc=sv.getBoundingClientRect();zoomAt(e.deltaY<0?1.5:1/1.5,e.clientX-rc.left,e.clientY-rc.top)},{passive:false});
+ sv.addEventListener("click",e=>{if(moved){e.stopImmediatePropagation();moved=false}},true);
+ $("mc").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const s=$("map");if(b.dataset.z==="fit"){fitView(s.clientWidth,s.clientHeight);drawMap()}else zoomAt(b.dataset.z==="1"?2:.5,s.clientWidth/2,s.clientHeight/2)});
+ $("mbase").value=LAY.base;$("mpaths").checked=LAY.paths;$("mrwy").checked=LAY.rwy;
+ $("mbase").onchange=()=>{LAY.base=$("mbase").value;saveLay();drawMap()};$("mpaths").onchange=()=>{LAY.paths=$("mpaths").checked;saveLay();drawMap()};$("mrwy").onchange=()=>{LAY.rwy=$("mrwy").checked;saveLay();drawMap()};}
 $("map").onclick=ev=>{const g=ev.target.closest("g[data-id]");if(!g)return;AIRSEL=g.dataset.id;const i=RES.routes.findIndex(r=>r.s.some(a=>a.id===AIRSEL));if(i>=0){sel=i;renderList();renderSel()}draw();fillMins()};
 document.addEventListener("click",ev=>{if(ev.target.closest(".apx")){AIRSEL=null;draw()}});
 const ids=["org","tgt","tol","minA","maxnm","napp","rep","nobc","nomil","pmc","pmv","pfc","pfv","dep","home","tas","alt","cr","ctas","dr","gph","apm","taxi","tin","apmode","mmode","aspd","vecnm","vecmin","circmin","wrw","mxw","mtw","fc","fv","wI","wV","wT","wP"];

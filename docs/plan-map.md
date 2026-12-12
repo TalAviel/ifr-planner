@@ -1,5 +1,10 @@
 # Plan: a real-world map with plates and airport sketches
 
+**Status (Dec 11, 2026):** steps 1–3 built (custom Web Mercator map, no dependency; base IFR low / Sectional / plain; approach paths; runway sketches). Findings while building:
+- `IFR_AreaLow` level 12 tiles are empty around KEDC, KTPL, KCLL, KIAH, so level 11 is scaled up. `VFR_Sectional` has level 12.
+- Tiles load cross-origin as images; JSON metadata also works from the page.
+- Plates: the geo-reference (`/VP` → `/Measure`) covers the **whole page** (BBox 9.18 2.628 378.18 591.372 on a 387.36 × 594 page, LPTS 0.1–0.9), so the plan-view box has to be found before overlaying. aeronav.faa.gov sends no CORS header, so the server must proxy the PDF. Step 4 still open.
+
 Goal: a pan/zoom map on real charts, with approach plates and airport sketches you can turn on and off.
 
 ## What we have now

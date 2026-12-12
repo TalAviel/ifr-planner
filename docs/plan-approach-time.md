@@ -1,5 +1,7 @@
 # Plan: runway in use → approaches → flight time
 
+**Status (Dec 11, 2026): steps 1–3 built.** `core.approachPath()`, `windOptions()`, CIFP extract in `scripts/cifp.js`, tests in `test/core.test.js`. Calibration: the model gives 141 min for KEDC > KCLL (RNAV 35) > T74 (RNAV 17) > KEDC (RNAV 13) vs 150 min flown; defaults: approach speed 90 kt, join 3 nm outside the FAF, +4 min vectoring. Open: more real flights to calibrate; KCLL and KHYI ILS are not in CIFP (fixed time).
+
 Goal: pick the approaches that will really be flown at each stop, and time each one from its published path. This replaces the fixed 15 min per approach.
 
 ## What we have now (verified Dec 11, 2026)
