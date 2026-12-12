@@ -9,7 +9,9 @@
     "test": "node --test test/core.test.js",
     "plates": "node scripts/plates.js",
     "extract": "node scripts/plates.js --extract",
-    "eval": "node scripts/eval-minimums.js"
+    "eval": "node scripts/eval-minimums.js",
+    "dev": "WX_FREEZE=1 node server.js",
+    "nasr": "node scripts/nasr.js"
   },
   "engines": {
     "node": ">=18"

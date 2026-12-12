@@ -50,8 +50,8 @@ a{color:var(--blue)}
   <label>From / back to<input id="org" value="KEDC" maxlength="4" style="text-transform:uppercase"></label>
   <label>Target block (h)<input id="tgt" type="number" step="0.1" value="2"></label>
   <label>Tolerance ± (h)<input id="tol" type="number" step="0.1" value="0.5"></label>
- </div><p class="note" id="eqs"></p></div>
- <div class="card"><h2>Weather</h2>
+ </div><p class="note" id="eqs"></p><p class="note" id="wxlive" hidden>Weather: live from aviationweather.gov · <span id="wxlt"></span> · <a href="#" id="wxr2">Refresh</a></p></div>
+ <div class="card" id="wxcard"><h2>Weather</h2>
   <p class="note" id="wxm">Open both, copy all, paste below.</p>
   <p id="wxl" class="note"></p>
   <button id="wxr" class="ghost" hidden>Refresh weather</button>
@@ -108,7 +108,8 @@ a{color:var(--blue)}
 .rt.on{border-color:var(--mag);box-shadow:0 0 0 1px var(--mag)}
 .rt b{font-family:"Barlow Semi Condensed";font-size:19px}
 .pill{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;margin:2px 3px 0 0;white-space:nowrap}
-.pill.ILS{border-color:var(--ok);color:var(--ok)}.pill.VOR{border-color:var(--brn);color:var(--brn)}.pill.LOC,.pill.LOCBC{border-color:var(--mag);color:var(--mag)}.go{font:700 12px Barlow;border-radius:10px;padding:1px 8px;color:#fff;white-space:nowrap}.go.GO{background:#2e9e44}.go.MARGINAL{background:#d68a00}.go.NO-GO{background:#d62f2f}.go.NOWX,.go.NODATA{background:var(--mut)}
+.pill.ILS{border-color:var(--ok);color:var(--ok)}.pill.VOR{border-color:var(--brn);color:var(--brn)}.pill.LOC,.pill.LOCBC{border-color:var(--mag);color:var(--mag)}.qh{position:relative;display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;border:1px solid var(--blue);color:var(--blue);font:700 11px Barlow;cursor:help;vertical-align:1px}.qh .qt{display:none;position:absolute;z-index:5;left:0;top:22px;width:min(300px,70vw);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font:400 13px/1.4 Barlow;box-shadow:0 4px 14px rgb(0 0 0/.15);text-align:left}.qh:hover .qt,.qh:focus .qt{display:block}
+.go{font:700 12px Barlow;border-radius:10px;padding:1px 8px;color:#fff;white-space:nowrap}.go.GO{background:#2e9e44}.go.MARGINAL{background:#d68a00}.go.NO-GO{background:#d62f2f}.go.NOWX,.go.NODATA{background:var(--mut)}
 .pill.NDB{border-color:var(--brn);color:var(--brn)}.pill.RNAV{border-color:var(--blue);color:var(--blue)}
 .num{text-align:right;white-space:nowrap}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mut);font-weight:600;font-size:13px}
@@ -133,12 +134,17 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 6px;b
 </div>
 <style>
 .ov{position:absolute;top:10px;display:flex;flex-direction:column;gap:6px;max-height:calc(100% - 130px);overflow-y:auto;font-size:13px;line-height:1.35;z-index:1}.ov[hidden]{display:none}
-#ovL{left:10px}#ovR{right:10px;max-height:calc(100% - 20px)}
+#ovL{left:10px;overflow:visible}#ovR{right:10px;max-height:calc(100% - 20px)}
 .oc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 9px;box-shadow:0 1px 3px rgb(0 0 0/.08)}
+.apc{position:relative}.apsec{margin:4px 0;min-width:0}.apt{width:auto!important;border-collapse:collapse;font-size:13px;margin-top:2px}.apt td,.apt th{padding:1px 10px 1px 0;text-align:left;vertical-align:baseline;font-weight:400;white-space:nowrap}.apt tr.g th{padding-top:7px;font-weight:600}.apt .ml{color:var(--mut);font-size:11px}.apt td,.apt th,.apt tr{border:0!important;background:none!important}.apn a{color:inherit}.apn.ILS{color:var(--ok)}.apn.VOR,.apn.NDB{color:var(--brn)}.apn.LOC,.apn.LOCBC{color:var(--mag)}.apn.RNAV{color:var(--blue)}@keyframes wmove{to{transform:translateY(24px)}}.wa{animation:wmove 1s linear infinite}@media (prefers-reduced-motion:reduce){.wa{animation:none}}.rwd{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:flex-start;margin:6px 0;line-height:1.5}.okc{color:#2e9e44}.rwd svg{flex:none}.apc .bad{color:var(--bad)}#apcard .apc{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:4px 18px;padding:10px 12px}#apcard .apc>.hd,#apcard .apc>pre,#apcard .apc>details{grid-column:1/-1}.apc p{margin:6px 0}.apc .raw{font-size:11px}.apx{position:absolute;right:4px;top:4px;padding:0 8px;min-height:26px;font-size:16px;line-height:1}
+.oc summary{cursor:pointer;color:var(--blue)}
 .oc b{font-family:"Barlow Semi Condensed";font-size:15px}.oc .k{color:var(--mut)}
 .oc .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:baseline}
 </style>
-<div class="fig"><svg id="map"></svg><div class="ov" id="ovL" hidden></div><div class="ov" id="ovR" hidden></div></div>
+<style>.mt{position:absolute;left:10px;bottom:132px;z-index:2;display:flex;gap:0;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.mt button{border:0;border-radius:0;background:transparent;color:var(--blue);padding:4px 12px;min-height:32px;font-size:13px}.mt button.on{background:var(--blue);color:#fff}</style>
+<div class="fig"><div class="mt" id="mt"><button type="button" data-m="dep" class="on">At departure</button><button type="button" data-m="now">Now</button></div><svg id="map"></svg><div class="ov" id="ovL" hidden></div><div class="ov" id="ovR" hidden></div></div>
+<div id="apcard" hidden style="margin-top:10px"></div>
 <div class="tabs"><button id="t1" class="on">Ranked routes</button><button id="t2">Selected route</button><button id="t3">Airports</button></div>
 <p class="note" id="minst"></p><div id="v1"></div><div id="v2" hidden></div><div id="v3" hidden></div>
 <p class="note">Approach lists: FAA d‑TPP metafile, cycle 2612, valid 26 Nov – 24 Dec 2026. Military fields and Class B excluded. Not for navigation — verify current charts, NOTAMs and minima. IMC is a rough estimate from reported/forecast cloud bases vs your cruise altitude; tops are unknown.</p>
@@ -159,7 +165,9 @@ function opts(){const e={};EQ.forEach(([k])=>e[k]=$("e_"+k).checked);const fc=pa
 function build(){const r=C.plan(opts(),WX);r.e=r.opts.equipment;r.napp=r.opts.napp;return r}
 function rawFor(id){const r=C.rawFor($("wx").value,id);return{m:r.metar,t:r.taf||""}}
 const badge=st=>st?`<span class="go ${st.replace(/[ ]/g,"")}">${st}</span>`:"";
-const chk=c=>!c?"":`<p>${badge(c.status)} ${c.line?`${esc(c.line)} published ${esc(c.published)} · personal ${esc(c.personal)} · `:""}<span class="note">${esc(c.why)}</span></p>`;
+const altHelp=r=>`<span class="qh" tabindex="0" role="button" aria-label="Why">?<span class="qt"><b>14 CFR 91.169</b>: an IFR flight plan must list an alternate airport, unless the destination has an instrument approach and, from 1 hour before to 1 hour after your ETA, the forecast is at least 2,000 ft ceiling and 3 sm visibility (the "1-2-3 rule").<br><br>Destination here: ${esc(HOME.id)} (your final landing), ETA ${new Date(new Date($("dep").value||Date.now()).getTime()+r.tot*6e4-P().tin*6e4).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}.<br>${esc(r.alt.why)}.<br><br>Checked at ETA −1 h, −30 min, ETA, +30 min, +1 h using the forecast for ${esc(HOME.id)} or the nearest TAF within 30 nm.</span></span>`;
+const sbadge=st=>st&&st!=="GO"?badge(st):"";
+const chk=c=>!c?"":`<p>${sbadge(c.status)} ${c.line?`${esc(c.line)} published ${esc(c.published)} · personal ${esc(c.personal)} · `:""}<span class="note">${esc(c.why)}</span></p>`;
 function wxBlock(a){let id=a.metar,r=rawFor(id),near="";
  if(!r.m){let best=null;for(const k in WX){const p=ST[k];if(!p||!WX[k].metar)continue;const d=nm(a.lat,a.lon,p[0],p[1]);if(d<=30&&(!best||d<best.d))best={k,d}}
   if(best){id=best.k;r=rawFor(id);near=` (nearest: ${id}, ${Math.round(best.d)} nm)`}}
@@ -168,19 +176,96 @@ function wxBlock(a){let id=a.metar,r=rawFor(id),near="";
 let RES,sel=0;
 const hm=m=>`${Math.floor(m/60)}:${String(Math.round(m%60)).padStart(2,"0")}`;
 const pill=t=>`<span class="pill ${t.replace(/[ ]/g,"")}">${esc(t)}</span>`;
+let MAPT="dep";
 function draw(){const s=$("map"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
  const r=RES&&RES.routes[sel];const MX=+$("maxnm").value||75,k=Math.cos(HOME.lat*R),lat0=HOME.lat,lon0=HOME.lon,span=2*MX/60*1.12,sc=Math.min(W/(span*k),H/span);
  const X=lo=>W/2+(lo-lon0)*k*sc,Y=la=>H/2-(la-lat0)*sc;
  const ring=n=>{const pts=[];for(let i=0;i<=72;i++){const b=i*5*R,dl=n/60;pts.push(`${X(HOME.lon+dl*Math.sin(b)/k)},${Y(HOME.lat+dl*Math.cos(b))}`)}return`<polyline points="${pts.join(" ")}" fill="none" stroke="var(--blue)" stroke-dasharray="5 5" opacity=".6"/>`};
  let o=[50,MX].filter((n,i,a)=>n<=MX&&a.indexOf(n)===i).map(n=>ring(n)+`<text x="${X(HOME.lon)+4}" y="${Y(HOME.lat+n/60)-4}" fill="var(--blue)" font-size="12">${n} nm</text>`).join("");
  if(r){const pts=[HOME,...r.s,HOME].map(a=>`${X(a.lon)},${Y(a.lat)}`).join(" ");o+=`<polyline points="${pts}" fill="none" stroke="var(--mag)" stroke-width="3" stroke-linejoin="round"/>`}
- const t0m=Date.now();
+ const t0m=Date.now(),tDep=new Date($("dep").value||Date.now()).getTime();
  AP.forEach(a=>{if(a!==HOME&&a.d>MX)return;const u=RES?RES.U[a.id]:[];const kinds=new Set(u.map(x=>x.t)).size;const on=r&&r.s.includes(a);const x=X(a.lon),y=Y(a.lat);
-  const mw=WX[a.metar]&&WX[a.metar].metar;const fc=mw&&Math.abs(t0m-mw.t)<2.5*3600e3?cat(mw):"?";const col=FCOL[fc]||"var(--mut)";
-  o+=`<g data-id="${a.id}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${a===HOME?7:on?6:4}" fill="${col}" stroke="${a===HOME?"var(--ink)":"var(--card)"}" stroke-width="${a===HOME?2.5:1.5}"/>${(W>520||on||a===HOME)?`<text x="${x+7}" y="${y+4}" font-size="${on||a===HOME?13:11}" font-weight="${on?700:400}" fill="var(--ink)" opacity="${on||a===HOME?1:.75}">${a.id}</text>`:""}</g>`});
- o+=`<g font-size="12" fill="var(--mut)"><text x="8" y="${H-102}">Current METAR</text>${[["VFR","VFR"],["MVFR","MVFR"],["IFR","IFR"],["LIFR","LIFR"],["?","No wx"]].map(([k,l],i)=>`<circle cx="14" cy="${H-86+i*18}" r="4" fill="${FCOL[k]||"var(--mut)"}"/><text x="24" y="${H-82+i*18}">${l}</text>`).join("")}</g>`;
+  const mw=WX[a.metar]&&WX[a.metar].metar;const si=r&&MAPT==="dep"?r.stops.indexOf(a):-1;const fc=si>=0?cat(r.stopWx[si]&&r.stopWx[si].w):cat(C.wxAt(WX,a,MAPT==="now"?t0m:tDep,opts().whatIf));const col=FCOL[fc]||"var(--mut)";
+  o+=`<g data-id="${a.id}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${a===HOME?7:on||a.id===AIRSEL?6:4}" fill="${col}" stroke="${a===HOME||a.id===AIRSEL?"var(--ink)":"var(--card)"}" stroke-width="${a===HOME||a.id===AIRSEL?2.5:1.5}"/>${(W>520||on||a===HOME)?`<text x="${x+7}" y="${y+4}" font-size="${on||a===HOME?13:11}" font-weight="${on?700:400}" fill="var(--ink)" opacity="${on||a===HOME?1:.75}">${a.id}</text>`:""}</g>`});
+ o+=`<g font-size="12" fill="var(--mut)"><text x="8" y="${H-120}" font-weight="600" fill="var(--ink)">${MAPT==="now"?"Weather: now (live)":"Weather: forecast at departure, "+new Date(tDep).toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit"})}</text><text x="8" y="${H-104}">${MAPT==="dep"?(r?"not live · route stops: at their ETA":"not live"):""}</text>${[["VFR","VFR"],["MVFR","MVFR"],["IFR","IFR"],["LIFR","LIFR"],["?","No wx"]].map(([k,l],i)=>`<circle cx="14" cy="${H-86+i*18}" r="4" fill="${FCOL[k]||"var(--mut)"}"/><text x="24" y="${H-82+i*18}">${l}</text>`).join("")}</g>`;
  s.innerHTML=o;overlay(r,W,H)}
+let AIRSEL=null;const DTPP="2612";
+function wxTimeFor(a){const r=RES&&RES.routes[sel];if(MAPT==="now")return{t:Date.now(),label:"now"};const i=r?r.stops.indexOf(a):-1;
+ if(i>=0&&r.stopWx[i])return{t:r.stopWx[i].t,label:"at ETA "+new Date(r.stopWx[i].t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})};
+ const t=new Date($("dep").value||Date.now()).getTime();return{t,label:"at departure "+new Date(t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}}
+// Mini runway diagram: north up, to scale, wind arrow shows where the wind blows.
+function barb(x,y,wd,ws){const col="#4a90d9",kt=Math.round(ws/5)*5,f=v=>v.toFixed(1);
+ if(kt===0)return `<circle cx="${x}" cy="${y}" r="6" fill="none" stroke="${col}" stroke-width="1.5"/><circle cx="${x}" cy="${y}" r="2" fill="${col}"/>`;if(wd==null)return "";
+ const t=wd*Math.PI/180,ux=Math.sin(t),uy=-Math.cos(t),rx=-uy,ry=ux,L=28,tipx=x+ux*L,tipy=y+uy*L;
+ let o=`<g stroke="${col}" stroke-width="1.6" fill="${col}" stroke-linecap="round"><circle cx="${x}" cy="${y}" r="2.2"/><line x1="${x}" y1="${y}" x2="${f(tipx)}" y2="${f(tipy)}"/>`,k=kt,pos=0;
+ const at=s=>[tipx-ux*s,tipy-uy*s];
+ while(k>=50){const [a1,a2]=at(pos),[b1,b2]=at(pos+5);o+=`<polygon points="${f(a1)},${f(a2)} ${f(a1+rx*11)},${f(a2+ry*11)} ${f(b1)},${f(b2)}"/>`;k-=50;pos+=7}
+ while(k>=10){const [a1,a2]=at(pos);o+=`<line x1="${f(a1)}" y1="${f(a2)}" x2="${f(a1+rx*11+ux*4)}" y2="${f(a2+ry*11+uy*4)}"/>`;k-=10;pos+=4.5}
+ if(k>=5){if(pos===0)pos=4.5;const [a1,a2]=at(pos);o+=`<line x1="${f(a1)}" y1="${f(a2)}" x2="${f(a1+rx*6+ux*2)}" y2="${f(a2+ry*6+uy*2)}"/>`}
+ return o+"</g>"}
+function rwDiagram(a,lr,w,when){const lay=C.runwayLayout(a);if(!lay.length)return"";const S=200,c=S/2,k=80,RR=68,P=v=>[c+v.x*k,c+v.y*k],f=v=>v.toFixed(1);
+ const comp=lr.status==="likely"?lr.ends:null,best=lr.best&&lr.best.id,head=id=>{const e=comp&&comp.find(x=>x.id===id);return e?e.head:null};
+ const windy=w&&w.ws!=null&&w.wd!=null&&w.ws>0,t=windy?w.wd*Math.PI/180:0,ux=Math.sin(t),uy=-Math.cos(t);
+ const TOP=44,H=TOP-6+c+RR+44;let o=`<svg viewBox="0 0 ${S} ${H}" width="220" height="${Math.round(H*1.1)}" role="img" aria-label="Runways and wind"><title>Runways ${lay.map(r=>r.ends.join("/")+" "+(r.len??"?")+" ft").join(", ")}. North up. Runway data: FAA NASR. Best wind is a guess; ATC/ATIS decides.</title>`;
+ o+=`<g transform="translate(0 ${TOP-6})"><circle cx="${c}" cy="${c}" r="${RR}" fill="none" stroke="var(--line)"/><path d="M${c-4} ${c-RR+7}L${c} ${c-RR}L${c+4} ${c-RR+7}" fill="none" stroke="var(--mut)"><title>North</title></path>`;
+ // Wind: small arrows drift across the ring the way the wind blows. Faster wind, faster drift.
+ if(windy){const cid="wc"+esc(a.id),gap=24,dur=(gap/(6+w.ws*1.8)).toFixed(2);
+  o+=`<defs><clipPath id="${cid}"><circle cx="${c}" cy="${c}" r="${RR}"/></clipPath></defs><g clip-path="url(#${cid})"><g transform="rotate(${w.wd} ${c} ${c})"><g class="wa" style="animation-duration:${dur}s" stroke="#4a90d9" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".6">`;
+  let d="";for(let x=-RR,col=0;x<=RR;x+=18,col++)for(let y=-RR-gap*2+(col%2)*gap/2;y<=RR+gap;y+=gap){const X=c+x,Y=c+y;d+=`M${X} ${Y-5}V${Y+5}M${X-3} ${Y+2}L${X} ${Y+5.5}L${X+3} ${Y+2}`}
+  o+=`<path d="${d}"/></g></g></g>`}
+ const labs=[];for(const r of lay){const [x1,y1]=P(r.a),[x2,y2]=P(r.b),on=r.ends.includes(best);
+  o+=`<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${on?"#2e9e44":"var(--mut)"}" stroke-width="${on?6:5}"/>`;
+  r.ends.forEach((id,i)=>{const p=i?r.b:r.a,q=i?r.a:r.b,dx=p.x-q.x,dy=p.y-q.y,n=Math.hypot(dx,dy)||1;labs.push({id,x:c+(p.x+dx/n*.15)*k,y:c+(p.y+dy/n*.15)*k})})}
+ // Spread labels that overlap (parallels, crossing ends).
+ for(let it=0;it<30;it++)for(let i=0;i<labs.length;i++)for(let j=i+1;j<labs.length;j++){const A=labs[i],B=labs[j],dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy)||.01,need=13+3*Math.max(A.id.length,B.id.length);if(d<need){const m=(need-d)/2/d;A.x-=dx*m;A.y-=dy*m;B.x+=dx*m;B.y+=dy*m}}
+ const halo=`paint-order="stroke" stroke="var(--card)" stroke-width="3" stroke-linejoin="round"`;
+ for(const L of labs){const h=head(L.id);o+=`<text ${halo} x="${f(L.x)}" y="${f(L.y+4)}" text-anchor="middle" font-size="11" font-weight="${L.id===best?700:400}" fill="${L.id===best?"#2e9e44":h!=null&&h<0?"var(--mut)":"var(--ink)"}">${esc(L.id)}</text>`}
+ o+=`</g>`;
+ // Header: standard barb + wind. Footer: best-wind runway.
+ const wtxt=w&&w.ws!=null?(w.wd==null?`VRB ${w.ws} kt`:w.ws===0?"calm":`${String(w.wd).padStart(3,"0")}° ${w.ws}${w.wg?"G"+w.wg:""} kt`):"no wind data";
+ if(w&&w.ws!=null&&(w.wd!=null||w.ws===0))o+=barb(31,31,w.wd,w.ws);
+ const tx=(x,y,l1,l2,anc="start")=>`<text ${halo} x="${x}" y="${y}" text-anchor="${anc}" font-size="12.5">${l1}<tspan x="${x}" dy="15" font-size="11">${l2}</tspan></text>`;
+ o+=tx(64,22,`<tspan font-weight="700" fill="#4a90d9">${wtxt}</tspan>`,`<tspan fill="var(--mut)">${esc(when||"")}</tspan>`);
+ if(comp){const b=lr.best;o+=tx(4,H-24,`<tspan font-weight="700" fill="#2e9e44">${esc(b.id)} best wind</tspan>`,`<tspan fill="#2e9e44">${b.head} kt head</tspan><tspan fill="var(--ink)"> · ${b.cross?b.cross+" kt "+(b.from==="L"?"left":b.from==="R"?"right":"")+" cross":"no cross"}</tspan>`)}
+ else if(lr.status==="light wind"||lr.status==="variable wind")o+=tx(4,H-24,`<tspan fill="var(--mut)">runway in use</tspan>`,`<tspan fill="var(--mut)">undetermined (light/variable wind)</tspan>`);
+ return o+"</svg>"}
+// Approaches grouped by runway end. Best-wind runway first, tailwind runways last, circling-only at the end.
+function approachTable(a,lr,u,mins,plate){if(!u.length)return`<div class="k">none flyable with your equipment</div>`;
+ const comp=lr.status==="likely"?lr.ends:null,best=lr.best&&lr.best.id,norm=x=>x&&x.replace(/^0/,"");
+ const endInfo=id=>comp&&comp.find(c=>norm(c.id)===norm(id)),groups=new Map();
+ for(const x of u){const r=C.rwyOf(x.n)||"";if(!groups.has(r))groups.set(r,[]);groups.get(r).push(x)}
+ const rank=r=>{if(!r)return 1e4;const c=endInfo(r);if(!c)return 5e3;return norm(r)===norm(best)?-1e4:-c.head};
+ const keys=[...groups.keys()].sort((p,q)=>rank(p)-rank(q)||p.localeCompare(q,undefined,{numeric:true}));
+ const short=n=>n.replace(/\s*RWY \d{1,2}[LRC]?/,"").trim()||n;
+ const rows=[];
+ for(const r of keys){const c=endInfo(r),isBest=r&&norm(r)===norm(best),circ=!!best&&!isBest;
+  const tag=!r?"circling only":isBest?`<span class="go GO">best wind</span>`:c?(c.head<0?`<span class="bad">${-c.head} kt tail</span>`:`<span class="okc">${c.head} kt head</span>`):"";
+  rows.push({h:`${r?"RWY "+esc(r):"No runway"} <span class="k">${tag}</span>`});
+  for(const x of groups.get(r)){const m=mins(x,circ||!r);rows.push({x,r,m,circ:r&&circ?m.c:""})}}
+ const cs=[...new Set(rows.filter(z=>z.circ).map(z=>z.circ))],one=cs.length===1;
+ let o=`<table class="apt"><tbody>`;
+ if(best&&![...groups.keys()].some(k=>norm(k)===norm(best)))o+=`<tr><td colspan="3" class="k">No approach to RWY ${esc(best)} (best wind): expect to circle.</td></tr>`;
+ for(const z of rows){if(z.h){o+=`<tr class="g"><th colspan="3">${z.h}</th></tr>`;continue}
+  const nm=esc(short(z.x.n)),lk=plate(z.x.n);
+  o+=`<tr><td><span class="apn ${z.x.t.replace(/ /g,"")}">${lk?lk.replace(/>plate</,">"+nm+"<"):nm}</span></td><td>${z.r?z.m.s:z.m.c||z.m.s}</td><td>${z.circ&&!one?`<span class="k">circle to ${esc(best)}:</span> ${z.circ}`:""}</td></tr>`}
+ if(one)o+=`<tr><td colspan="3" class="k" style="padding-top:6px">Circle to ${esc(best)} from other runways: ${cs[0]}</td></tr>`;
+ return o+`</tbody></table>`}
+function airportCard(a){const tm=wxTimeFor(a),w=C.wxAt(WX,a,tm.t,opts().whatIf),lr=C.likelyRunway(a,w),e=opts().equipment;
+ const end=lr.status==="likely"?lr.best.id:null,u=C.usable(a,e);
+ const plate=n=>a.pdf&&a.pdf[n]?` <a href="https://aeronav.faa.gov/d-tpp/${DTPP}/${encodeURIComponent(a.pdf[n])}" target="_blank" rel="noopener">plate</a>`:"";
+ const fmtL=l=>`<span class="ml">${esc(l.kind==="CIRCLING"?"CIRC":l.kind)}</span> ${l.alt??"?"} (${l.height}) ${esc(l.vis_text||String(l.vis))}`;
+ const mins2=(x,circ)=>{const p=C.platesFor(a.id,x.n);if(!p)return{s:`<span class="k">not read yet</span>`,c:""};
+  const l=C.pickMinimums(a.id,x.n,x.t,e),cl=p.lines.find(l=>l.kind==="CIRCLING"&&!l.na&&l.height!=null);
+  return{s:l?fmtL(l):`<span class="k">no usable line</span>`,c:circ?(cl?fmtL(cl):`<span class="k">no circling</span>`):""}};
+ const comp=lr.status==="likely"?lr.ends:null;
+
+ const apt=approachTable(a,lr,u,mins2,plate);
+ const all=a.iaps.map(n=>{const ok=u.some(x=>x.n===n);return `${ok?esc(n):`<span class="x">${esc(n)}</span>`}${plate(n)}`}).join("<br>");
+ return `<div class="oc apc"><button type="button" class="ghost apx" aria-label="Close">×</button><div class="hd"><b>${a.id}</b> ${esc(a.name)}<br><span class="k">${Math.round(a.d||0)} nm from ${HOME.id} · elev ${a.elev} ft</span> · ${a.apd?`<a href="https://aeronav.faa.gov/d-tpp/${DTPP}/${encodeURIComponent(a.apd)}" target="_blank" rel="noopener">airport diagram</a>`:`<span class="k">no FAA airport diagram</span>`}</div>
+  <div class="rwd">${rwDiagram(a,lr,w,tm.label)||`<span class="k">no runway data</span>`}<div class="apsec"><span class="k">Approaches · mins: MSL (HAT) vis sm</span>${apt}</div></div>
+  <details><summary>All published (${a.iaps.length})</summary>${all}</details>${wxBlock(a)}</div>`}
 function overlay(r,W,H){const pw=Math.min(240,(W-H/1.12)/2-12),L=$("ovL"),Rr=$("ovR");
+ const apA=AIRSEL&&C.findAirport(AIRSEL);$("apcard").hidden=!apA;if(apA)$("apcard").innerHTML=airportCard(apA);
  if(!r||pw<150){L.hidden=Rr.hidden=true;return}
  L.style.width=Rr.style.width=pw+"px";L.hidden=Rr.hidden=false;const p=P(),hmm=m=>`${Math.floor(m/60)}:${String(Math.round(m%60)).padStart(2,"0")}`;
  const t0=new Date($("dep").value||Date.now());
@@ -189,23 +274,24 @@ function overlay(r,W,H){const pw=Math.min(240,(W-H/1.12)/2-12),L=$("ovL"),Rr=$("
   <span class="k">dep</span> ${t0.toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit"})} · <span class="k">back</span> ${new Date(t0.getTime()+r.tot*6e4).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}<br>
   <span class="k">enroute</span> ${hmm(r.fly)} · <span class="k">appr</span> ${hmm(r.nAp*p.apm)} · <span class="k">ground</span> ${hmm(p.taxi+p.tin)}<br>
   ${Math.round(r.dist)} nm · ~${r.fuel.toFixed(1)} gal · ${r.kinds} kinds<br>
-  <span class="k">alternate</span> ${r.alt.required==null?"unknown":r.alt.required?"<b>required</b>":"not required"}</div>`;
+  <span class="k">alternate</span> ${r.alt.required==null?"unknown":r.alt.required?"<b>required</b>":"not required"} ${altHelp(r)}</div>`;
  Rr.innerHTML=r.stops.map((a,i)=>{const sw=r.stopWx[i]||{},w=sw.w,c=r.checks&&r.checks[i],fc=cat(w);
-  return `<div class="oc"><b>${a.id}</b> <span class="k">${sw.t?new Date(sw.t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):""}</span> ${c?badge(c.status):""}<br>
+  return `<div class="oc"><b>${a.id}</b> <span class="k">${sw.t?new Date(sw.t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):""}</span> ${c?sbadge(c.status):""}<br>
    <span class="dot" style="background:${FCOL[fc]||"var(--mut)"}"></span>${w?`${fc} · ${w.c>=90000?"no ceiling":w.c+" ft"} · ${w.v??"?"} sm`:"no wx at ETA"}${w?`<br><span class="k">${esc(w.src)}</span>`:""}<br>
    ${esc(r.ch[i].n)}${c&&c.line?`<br><span class="k">${esc(c.line)} ${esc(c.published)} · you ${esc(c.personal)}</span>`:""}</div>`}).join("")}
+$("mt").onclick=ev=>{const b=ev.target.closest("button");if(!b)return;MAPT=b.dataset.m;[...$("mt").children].forEach(x=>x.classList.toggle("on",x===b));draw()};
 const mapRO=new ResizeObserver(draw);mapRO.observe($("map"));
 function renderList(){const R1=RES.routes;
  $("v1").innerHTML=R1.length?`<p class="note">${RES.widen?`None fit ±${$("tol").value} h. Closest within +${RES.widen} min:`:`${R1.length} routes fit · ${RES.napp} approaches. Top 15:`}</p>`+R1.slice(0,15).map((r,i)=>`<div class="rt ${i===sel?"on":""}" data-i="${i}"><div><b>${HOME.id} → ${r.s.map(a=>a.id).join(" → ")} → ${HOME.id}</b> ${badge(r.worst)}<div>${r.ch.map(c=>pill(c.t)).join("")}${r.lr?'<span class="pill">250 nm · 3 kinds</span>':""}</div></div><div class="num"><b>${hm(r.tot)}</b><div class="note">${hm(r.fly)} enroute · ${hm(r.nAp*P().apm)} appr · ${hm(P().taxi+P().tin)} ground</div><div class="note">${Math.round(r.dist)} nm · ${r.wx?`lowest ceil ${r.lowC>=90000?"none":r.lowC+" ft"} · IMC ~${Math.round(r.imc)} min`:"no wx"}</div></div></div>`).join(""):`<div class="card">No route fits. Change target time, approaches, or equipment.</div>`}
 function renderSel(){const r=RES.routes[sel];if(!r){$("v2").innerHTML="";return}const p=P();
  const t0=new Date($("dep").value||Date.now());
- $("v2").innerHTML=`<div class="card"><h2>${HOME.id} → ${r.s.map(a=>a.id).join(" → ")} → ${HOME.id}</h2><p>${hm(r.tot)} block · ${Math.round(r.dist)} nm direct · ~${r.fuel.toFixed(1)} gal (no reserve) · ${r.kinds} approach kind(s)</p><p>${badge(r.worst)} Alternate: ${r.alt.required==null?"unknown":r.alt.required?"<b>required</b>":"not required"} <span class=\"note\">(${esc(r.alt.why)})</span>${r.lr?" · meets 250 nm / 3 kinds (direct distance — 61.65 counts airway/ATC routing)":""}</p>
+ $("v2").innerHTML=`<div class="card"><h2>${HOME.id} → ${r.s.map(a=>a.id).join(" → ")} → ${HOME.id}</h2><p>${hm(r.tot)} block · ${Math.round(r.dist)} nm direct · ~${r.fuel.toFixed(1)} gal (no reserve) · ${r.kinds} approach kind(s)</p><p>${badge(r.worst)} Alternate: ${r.alt.required==null?"unknown":r.alt.required?"<b>required</b>":"not required"} ${altHelp(r)} <span class=\"note\">(${esc(r.alt.why)})</span>${r.lr?" · meets 250 nm / 3 kinds (direct distance — 61.65 counts airway/ATC routing)":""}</p>
  <div class="scroll"><table><tr><th>Leg</th><th class="num">nm</th><th class="num">TC°</th><th class="num">GS</th><th class="num">Time</th></tr>${r.legs.map(L=>`<tr><td>${L.A.id} → ${L.B.id}</td><td class="num">${L.d.toFixed(0)}</td><td class="num">${String(Math.round(L.c)).padStart(3,"0")}</td><td class="num">${Math.round(L.gs)}</td><td class="num">${hm(L.min)}</td></tr>`).join("")}<tr><td>Approaches ×${r.stops.length} @ ${p.apm} min</td><td></td><td></td><td></td><td class="num">${hm(r.stops.length*p.apm)}</td></tr><tr><td>Start → takeoff + landing → shutdown</td><td></td><td></td><td></td><td class="num">${hm(p.taxi+p.tin)}</td></tr><tr><th>Block</th><td></td><td></td><td></td><th class="num">${hm(r.tot)}</th></tr></table></div></div>
  ${r.stops.map((a,i)=>{const w=r.stopWx[i]?.w;const all=RES.U[a.id];return`<div class="card"><h2>${a.id} · ${esc(a.name)}</h2><p class="note">${a.d.toFixed(0)} nm from ${HOME.id} · elev ${a.elev} ft · ETA ~${r.stopWx[i]?new Date(r.stopWx[i].t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"?"} · At ETA: ${w?`${cat(w)} (ceil ${w.c>=90000?"none":w.c+" ft"}, vis ${w.v??"?"} sm, ${esc(w.src)})`:"no data"}</p>
  ${wxBlock(a)}${chk(r.checks&&r.checks[i])}<p>Suggested: ${pill(r.ch[i].t)} <b>${esc(r.ch[i].n)}</b>${r.ch[i].ov?" (GPS)":""}</p>
  <p class="note">All published: ${a.iaps.map(n=>all.some(u=>u.n===n)?esc(n):`<span class="x">${esc(n)}</span>`).join(" · ")}</p>
  <p class="note">Struck = not flyable with your equipment. ${$("e_waas").checked?"LPV/LNAV+V only where the chart publishes them.":""}</p></div>`}).join("")}`}
-function renderAp(){const e=RES.e;$("v3").innerHTML=`<div class="card scroll"><table class="stack"><thead><tr><th>Airport</th><th class="num">nm</th><th>Usable</th><th>Not usable</th></tr></thead><tbody>${[...AP].sort((a,b)=>a.d-b.d).map(a=>{const u=RES.U[a.id];const no=a.iaps.filter(n=>!u.some(x=>x.n===n));return`<tr><td><b>${a.id}</b> ${esc(a.name)}</td><td class="num">${a.d.toFixed(0)}</td><td>${[...new Set(u.map(x=>x.t))].map(pill).join("")||"—"}</td><td class="note">${no.map(esc).join("; ")||"—"}</td></tr>`}).join("")}</tbody></table></div>`}
+function renderAp(){const e=RES.e;$("v3").innerHTML=`<div class="card scroll"><table class="stack"><thead><tr><th>Airport</th><th class="num">nm</th><th>Usable</th><th>Not usable</th></tr></thead><tbody>${[...AP].sort((a,b)=>a.d-b.d).map(a=>{const u=RES.U[a.id];const no=a.iaps.filter(n=>!u.some(x=>x.n===n));return`<tr><td><a href="#" data-ap="${a.id}"><b>${a.id}</b></a> ${esc(a.name)}</td><td class="num">${a.d.toFixed(0)}</td><td>${[...new Set(u.map(x=>x.t))].map(pill).join("")||"—"}</td><td class="note">${no.map(esc).join("; ")||"—"}</td></tr>`}).join("")}</tbody></table></div>`}
 function run(){$("dep").value=$("ddate").value+"T"+($("dtime").value||"07:00");save();const okH=setHome();$("org").style.borderColor=okH?"":"var(--bad)";$("eqs").textContent="Equipment: "+EQ.filter(([k])=>$("e_"+k).checked).map(x=>x[1]).join(", ")+" · "+$("napp").value+" approaches · "+$("tas").value+" kt · "+$("alt").value+" ft";const ref=new Date($("dep").value||Date.now());WX=C.parseWx($("wx").value,Date.now());
  const n=Object.keys(WX).length;$("wxs").textContent=n?`Parsed ${n} station(s): ${Object.keys(WX).join(" ")}`:"No weather parsed.";
  RES=build();if(sel>=RES.routes.length)sel=0;renderList();renderSel();renderAp();draw();if(typeof fillMins==="function")fillMins()}
@@ -217,7 +303,9 @@ document.addEventListener("keydown",ev=>{if(ev.key==="Escape")$("set").hidden=tr
 const show=k=>{["1","2","3"].forEach(i=>{$("v"+i).hidden=i!==k;$("t"+i).classList.toggle("on",i===k)})};
 ["1","2","3"].forEach(i=>$("t"+i).onclick=()=>show(i));
 $("v1").onclick=ev=>{const d=ev.target.closest(".rt");if(!d)return;sel=+d.dataset.i;renderList();renderSel();draw();show("2");fillMins()};
-$("map").onclick=ev=>{const g=ev.target.closest("g[data-id]");if(!g)return;const i=RES.routes.findIndex(r=>r.s.some(a=>a.id===g.dataset.id));if(i>=0){sel=i;renderList();renderSel();draw()}};
+$("v3").onclick=ev=>{const l=ev.target.closest("[data-ap]");if(!l)return;ev.preventDefault();AIRSEL=l.dataset.ap;draw();fillMins();$("map").scrollIntoView({behavior:"smooth",block:"center"})};
+$("map").onclick=ev=>{const g=ev.target.closest("g[data-id]");if(!g)return;AIRSEL=g.dataset.id;const i=RES.routes.findIndex(r=>r.s.some(a=>a.id===AIRSEL));if(i>=0){sel=i;renderList();renderSel()}draw();fillMins()};
+document.addEventListener("click",ev=>{if(ev.target.closest(".apx")){AIRSEL=null;draw()}});
 const ids=["org","tgt","tol","minA","maxnm","napp","rep","nobc","nomil","pmc","pmv","pfc","pfv","dep","home","tas","alt","cr","ctas","dr","gph","apm","taxi","tin","fc","fv","wI","wV","wT","wP"];
 function save(){try{const o={};ids.forEach(i=>o[i]=$(i).value);EQ.forEach(([k])=>o["e_"+k]=$("e_"+k).checked);localStorage.setItem("ifrplan7",JSON.stringify(o))}catch(e){}}
 try{const o=JSON.parse(localStorage.getItem("ifrplan7")||"null");if(o){ids.forEach(i=>{if(o[i]!=null&&i!=="dep")$(i).value=o[i]});EQ.forEach(([k])=>{if(o["e_"+k]!=null)$("e_"+k).checked=o["e_"+k]})}}catch(e){}
@@ -254,15 +342,17 @@ let CANX=false;const ASKED=new Set();
 // Read missing approach minimums on demand (server asks Claude once per plate, cached for the chart cycle).
 async function fillMins(){if(!CANX||!RES)return;const rs=[RES.routes[sel],...RES.routes.slice(0,5)].filter(Boolean);
  const items=[];rs.forEach(r=>r.stops.forEach((s,i)=>{const k=s.id+"|"+r.ch[i].n;if(!C.platesFor(s.id,r.ch[i].n)&&!ASKED.has(k)){ASKED.add(k);items.push({airport:s.id,procedure:r.ch[i].n})}}));
+ if(AIRSEL){const A=C.findAirport(AIRSEL);if(A)C.usable(A,opts().equipment).forEach(x=>{const k=A.id+"|"+x.n;if(!C.platesFor(A.id,x.n)&&!ASKED.has(k)){ASKED.add(k);items.push({airport:A.id,procedure:x.n})}})}
  if(!items.length)return;$("minst").textContent=`Reading ${items.length} approach plate(s)…`;
  try{const r=await fetch("/api/minimums",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({items})});const j=await r.json();if(r.ok){C.initMinimums(j.db);$("minst").textContent=j.added?`Read ${j.added} plate(s).`:"";run()}else $("minst").textContent=j.error||""}catch(e){$("minst").textContent=""}}
 if(location.protocol!=="file:"&&window.fetch)fetch("/api/agent").then(r=>r.ok?r.json():null).then(j=>{if(j&&j.enabled){$("chat").hidden=false;CANX=true;fillMins()}}).catch(()=>{});
 run();
 // live weather via local server (same origin /wx)
-async function live(){try{const r=await fetch("/wx?ids="+encodeURIComponent(idl),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);const tx=await r.text();
- $("wx").value=tx;$("wxr").hidden=false;$("wxl").hidden=true;$("wxm").textContent="Live from aviationweather.gov · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});run()}
- catch(e){if(!$("wxr").hidden)$("wxm").textContent="Refresh failed: "+e.message}}
-$("wxr").onclick=live;
+async function live(){try{const r=await fetch("/wx?ids="+encodeURIComponent(idl),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);const tx=await r.text();const fa=+r.headers.get("X-Wx-Fetched")||Date.now(),fz=r.headers.get("X-Wx-Frozen")==="1",ft=new Date(fa).toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit"});
+ $("wx").value=tx;$("wxr").hidden=false;$("wxl").hidden=true;$("wxm").textContent="Live from aviationweather.gov · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+ $("wxcard").hidden=true;$("wxlive").hidden=false;$("wxlt").textContent=(fz?"FROZEN copy from ":"fetched ")+ft;run()}
+ catch(e){if(!$("wxr").hidden)$("wxm").textContent="Refresh failed: "+e.message;if(!$("wxlive").hidden)$("wxlt").textContent="refresh failed ("+e.message+")"}}
+$("wxr").onclick=live;$("wxr2").onclick=ev=>{ev.preventDefault();live()};
 if(location.protocol!=="file:")live();
 }
 </script></body></html>

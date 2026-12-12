@@ -87,3 +87,42 @@ test("evaluate a given route", () => {
   const bad = core.plan({ route: ["KLZZ"], approaches: ["VOR-A"], napp: 2 }, {});   // VOR off by default
   assert.strictEqual(bad.routes.length, 0);
 });
+
+test("wind, likely runway, approaches for runway", () => {
+  const ref = Date.UTC(2026, 11, 11, 3, 0);
+  const WX = core.parseWx(`METAR KCLL 110253Z 34012G18KT 10SM CLR 09/M01 A3030`, ref);
+  assert.deepStrictEqual([WX.KCLL.metar.wd, WX.KCLL.metar.ws, WX.KCLL.metar.wg], [340, 12, 18]);
+  const cll = core.findAirport("KCLL"), w = core.wxAt(WX, cll, ref);
+  const lr = core.likelyRunway(cll, w);
+  assert.strictEqual(lr.status, "likely");
+  assert.ok(lr.best.id === "35" || lr.best.id === "29", lr.best.id);
+  const ap = core.approachesFor(cll, "35", { gps: true, loc: true, gs: true });
+  assert.strictEqual(ap.mode, "straight-in");
+  assert.ok(ap.list.some(x => x.n === "ILS OR LOC RWY 35"));
+  const calm = core.likelyRunway(cll, { wd: 340, ws: 3 });
+  assert.strictEqual(calm.status, "light wind");
+  const lzz = core.findAirport("KLZZ");
+  assert.strictEqual(core.approachesFor(lzz, "16", { gps: true }).mode, "possibly circling");
+});
+
+test("runway layout: ends sit where you touch down", () => {
+  const L = id => core.runwayLayout(core.findAirport(id));
+  const at = (lay, end) => { for (const r of lay) { const i = r.ends.indexOf(end); if (i >= 0) return i ? r.b : r.a; } };
+  const cll = L("KCLL");
+  assert.ok(at(cll, "17").y < 0 && at(cll, "35").y > 0, "17 north, 35 south");
+  assert.ok(at(cll, "11").x < 0 && at(cll, "29").x > 0, "11 west, 29 east");
+  for (const r of cll) for (const p of [r.a, r.b]) assert.ok(Math.hypot(p.x, p.y) <= 0.5 + 1e-9, "fits in radius 0.5");
+  const aus = L("KAUS");
+  assert.ok(at(aus, "18L").x > at(aus, "18R").x, "18L east of 18R");
+  assert.ok(at(aus, "36R").x > at(aus, "36L").x, "36R east of 36L");
+});
+
+test("NASR: closed runways dropped, headings from thresholds", () => {
+  const edc = core.findAirport("KEDC");
+  assert.deepStrictEqual(edc.rwys.map(r => r.ends.join("/")), ["13/31"], "16/34 closed indefinitely");
+  assert.ok(Math.abs(edc.rwys[0].hdg[0] - 132) <= 2 && Math.abs(edc.rwys[0].hdg[1] - 312) <= 2);
+  const { closedFor } = require("../scripts/nasr.js");
+  assert.ok(closedFor([{ REMARK: "CLSD INDEFLY." }]));
+  assert.ok(!closedFor([{ REMARK: "WEST 1240 FT CLSD, 1763 FT RMNG." }]));
+  for (const a of require("../data/airports.json")) for (const n of a.iaps) { const m = n.match(/RWY (\d{1,2}[LRC]?)/); if (m) assert.ok(a.rwys.some(r => r.ends.some(e => e.replace(/^0/, "") === m[1].replace(/^0/, ""))), a.id + " " + n); }
+});

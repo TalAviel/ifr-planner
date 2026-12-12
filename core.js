@@ -52,7 +52,7 @@
 
   // ---- weather parsing (raw METAR/TAF text)
   function vis(tok, prev) { let m; if (tok === "P6SM") return 7; if ((m = tok.match(/^M?(\d+)\/(\d+)SM$/))) { let v = m[1] / m[2]; if (/^\d$/.test(prev || "")) v += +prev; return v; } if ((m = tok.match(/^(\d+)SM$/))) return +m[1]; if (/^\d{4}$/.test(tok) && !/^\d{4}\/\d{4}$/.test(tok)) return tok === "9999" ? 7 : +tok / 1609; return null; }
-  function wxOf(toks) { let v = null, c = null; toks.forEach((t, i) => { const x = vis(t, toks[i - 1]); if (x != null && v == null) v = x; const m = t.match(/^(BKN|OVC|VV)(\d{3})/); if (m) { const h = +m[2] * 100; if (c == null || h < c) c = h; } if (/^(SKC|CLR|NSC|CAVOK)$/.test(t) && c == null) c = 99999; }); return { v, c }; }
+  function wxOf(toks) { let v = null, c = null, wd, ws, wg; toks.forEach((t, i) => { const wm = t.match(/^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT$/); if (wm && ws === undefined) { wd = wm[1] === "VRB" ? null : +wm[1]; ws = +wm[2]; wg = wm[3] ? +wm[3] : null; } const x = vis(t, toks[i - 1]); if (x != null && v == null) v = x; const m = t.match(/^(BKN|OVC|VV)(\d{3})/); if (m) { const h = +m[2] * 100; if (c == null || h < c) c = h; } if (/^(SKC|CLR|NSC|CAVOK)$/.test(t) && c == null) c = 99999; }); return { v, c, wd, ws, wg }; }
   function parseWx(txt, refMs) {
     const ref = new Date(refMs || Date.now());
     const T = String(txt || "").toUpperCase().replace(/=/g, " ").split(/\s+/).filter(Boolean), reps = []; let cur = null;
@@ -77,8 +77,8 @@
     const S = {};
     for (const r of reps) {
       const s = S[r.id] || (S[r.id] = {});
-      if (r.taf) { let last = { v: null, c: null }; r.segs = r.seg.map(g => { const w = wxOf(g.toks); const o = { at: g.at, v: w.v ?? (g.bec ? last.v : null), c: w.c ?? (g.bec ? last.c : null) }; last = o; return o; }); if (!s.taf || r.t > s.taf.t) s.taf = r; }
-      else { const w = wxOf(r.toks); r.v = w.v; r.c = w.c; if (!s.metar || r.t > s.metar.t) s.metar = r; }
+      if (r.taf) { let last = { v: null, c: null }; r.segs = r.seg.map(g => { const w = wxOf(g.toks); const o = { at: g.at, v: w.v ?? (g.bec ? last.v : null), c: w.c ?? (g.bec ? last.c : null), ws: w.ws ?? (g.bec ? last.ws : undefined), wd: w.ws !== undefined ? w.wd : (g.bec ? last.wd : undefined), wg: w.ws !== undefined ? w.wg : (g.bec ? last.wg : undefined) }; last = o; return o; }); if (!s.taf || r.t > s.taf.t) s.taf = r; }
+      else { const w = wxOf(r.toks); r.v = w.v; r.c = w.c; r.wd = w.wd; r.ws = w.ws; r.wg = w.wg; if (!s.metar || r.t > s.metar.t) s.metar = r; }
     }
     return S;
   }
@@ -100,8 +100,8 @@
     near.sort((x, y) => x.d - y.d);
     for (const s of near) {
       if (s.d > 30) break; const W = WX[s.id];
-      if (W.taf && t >= W.taf.from && t < W.taf.to) { let g = null; for (const x of W.taf.segs) if (x.at <= t) g = x; if (g && (g.c != null || g.v != null)) return { c: g.c, v: g.v, src: `TAF ${s.id}` + (s.d > 3 ? ` (${Math.round(s.d)} nm)` : ""), el: s.el }; }
-      if (W.metar && Math.abs(t - W.metar.t) < 2.5 * 3600e3) return { c: W.metar.c, v: W.metar.v, src: `METAR ${s.id}` + (s.d > 3 ? ` (${Math.round(s.d)} nm)` : ""), el: s.el };
+      if (W.taf && t >= W.taf.from && t < W.taf.to) { let g = null; for (const x of W.taf.segs) if (x.at <= t) g = x; if (g && (g.c != null || g.v != null)) return { c: g.c, v: g.v, wd: g.wd, ws: g.ws, wg: g.wg, src: `TAF ${s.id}` + (s.d > 3 ? ` (${Math.round(s.d)} nm)` : ""), el: s.el }; }
+      if (W.metar && Math.abs(t - W.metar.t) < 2.5 * 3600e3) return { c: W.metar.c, v: W.metar.v, wd: W.metar.wd, ws: W.metar.ws, wg: W.metar.wg, src: `METAR ${s.id}` + (s.d > 3 ? ` (${Math.round(s.d)} nm)` : ""), el: s.el };
     }
     if (whatIf && (whatIf.c != null || whatIf.v != null)) return { c: whatIf.c ?? 99999, v: whatIf.v ?? 10, src: "what-if", el: a.elev };
     return null;
@@ -144,6 +144,48 @@
       : { required: false, why: `${dest.id} forecast at least 2000 ft / 3 sm from 1 h before to 1 h after ETA` };
   }
   const RANK = { "GO": 0, "NO WX": 1, "NO DATA": 1, "MARGINAL": 2, "NO-GO": 3 };
+
+  // ---- runways and approaches by wind
+  // Runway ends with true headings (OurAirports). Wind from METAR/TAF is true.
+  function runwayEnds(a) { const out = []; for (const r of a.rwys || []) r.ends.forEach((id, i) => { const h = r.hdg[i] ?? (parseInt(id) * 10 || null); if (h != null) out.push({ id, hdg: h, len: r.len, surf: r.surf, estHdg: r.hdg[i] == null }); }); return out; }
+  // Likely runway in use from wind. Light/variable wind: undetermined.
+  function likelyRunway(a, w, calmKt = 5) {
+    const ends = runwayEnds(a);
+    if (!ends.length) return { status: "no runway data", ends };
+    if (!w || w.ws == null) return { status: "no wind data", ends };
+    if (w.ws <= calmKt || w.wd == null) return { status: w.wd == null ? "variable wind" : "light wind", wind: w, ends };
+    const comp = ends.map(e => { const d = (w.wd - e.hdg) * R; const xs = w.ws * Math.sin(d); return Object.assign({}, e, { head: Math.round(w.ws * Math.cos(d)), cross: Math.round(Math.abs(xs)), from: xs > 0.5 ? "R" : xs < -0.5 ? "L" : "" }); })
+      .sort((x, y) => y.head - x.head || (y.len || 0) - (x.len || 0));
+    return { status: "likely", best: comp[0], ends: comp, wind: w };
+  }
+  // Runway layout for a mini diagram. Unit coords, north up, y down, fits in radius 0.5.
+  // Uses FAA NASR runway-end coordinates when present; else runways cross at the center and L/R parallels are offset.
+  function runwayLayout(a) {
+    const rs = (a.rwys || []).filter(r => r.ends && r.ends.length === 2);
+    if (rs.length && rs.every(r => r.thr)) {
+      const pts = rs.flatMap(r => r.thr), la = pts.reduce((s, p) => s + p[0], 0) / pts.length, lo = pts.reduce((s, p) => s + p[1], 0) / pts.length, kx = Math.cos(la * R);
+      const xy = p => ({ x: (p[1] - lo) * kx, y: -(p[0] - la) }), all = pts.map(xy), cx = (Math.min(...all.map(p => p.x)) + Math.max(...all.map(p => p.x))) / 2, cy = (Math.min(...all.map(p => p.y)) + Math.max(...all.map(p => p.y))) / 2;
+      const m = Math.max(1e-9, ...all.map(p => Math.hypot(p.x - cx, p.y - cy))) * 2;
+      const f = p => { const q = xy(p); return { x: (q.x - cx) / m, y: (q.y - cy) / m }; };
+      return rs.map(r => ({ ends: r.ends, len: r.len, a: f(r.thr[0]), b: f(r.thr[1]) }));
+    }
+    const max = Math.max(1, ...rs.map(r => r.len || 0));
+    return rs.map(r => {
+      const h = (r.hdg[0] ?? parseInt(r.ends[0]) * 10) * R, k = (r.len || max) / max / 2, dx = Math.sin(h), dy = -Math.cos(h);
+      const sfx = (r.ends[0].match(/[LRC]$/) || [""])[0], off = sfx === "L" ? -0.12 : sfx === "R" ? 0.12 : 0;
+      const ox = Math.cos(h) * off, oy = Math.sin(h) * off;   // right of travel = (cos h, sin h)
+      // End i's threshold is where you touch down heading hdg[i]: end 0 sits at -d, end 1 at +d.
+      return { ends: r.ends, len: r.len, a: { x: ox - dx * k, y: oy - dy * k }, b: { x: ox + dx * k, y: oy + dy * k } };
+    });
+  }
+  const rwyOf = n => { const m = n.match(/RWY (\d{1,2}[LRC]?)/); return m ? m[1] : null; };
+  const sameRwy = (a, b) => a && b && a.replace(/^0/, "") === b.replace(/^0/, "");
+  // Approaches that fit the runway in use. Circling-only procedures (e.g. VOR-A) fit any runway.
+  function approachesFor(a, end, e) {
+    const u = usable(a, e), straight = u.filter(x => sameRwy(rwyOf(x.n), end)), circ = u.filter(x => !rwyOf(x.n));
+    if (straight.length) return { mode: "straight-in", list: straight.concat(circ) };
+    return { mode: "possibly circling", list: u };
+  }
 
   // ---- performance
   function leg(A, B, p) {
@@ -262,7 +304,7 @@
     };
   }
 
-  const api = { init, initMinimums, pickMinimums, approachCheck, alternateCheck, platesFor, DEFAULTS, EQUIPMENT, MIL, BC, nm, crs, variants, usable, parseWx, rawFor, wxAt, cat, leg, plan, summarize, findAirport,
+  const api = { init, initMinimums, runwayEnds, runwayLayout, likelyRunway, approachesFor, rwyOf, pickMinimums, approachCheck, alternateCheck, platesFor, DEFAULTS, EQUIPMENT, MIL, BC, nm, crs, variants, usable, parseWx, rawFor, wxAt, cat, leg, plan, summarize, findAirport,
     get airports() { return AP; }, get stations() { return ST; } };
   return api;
 });

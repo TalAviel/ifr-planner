@@ -33,13 +33,23 @@ async function get(product, ids) {
   if (!r.ok) throw new Error(`${product} HTTP ${r.status}`);
   return r.text();
 }
+// Weather cache on disk (data/cache/), so restarts don't refetch.
+// WX_FREEZE=1 never fetches: always uses the saved copy (for development).
+const WX_DISK = path.join(__dirname, "data", "cache", "wx.json");
+const FREEZE = !!process.env.WX_FREEZE;
+function readDisk() { try { return JSON.parse(fs.readFileSync(WX_DISK, "utf8")); } catch { return null; } }
 async function wx(ids) {
   if (process.env.WX_FILE) return fs.readFileSync(process.env.WX_FILE, "utf8");   // offline / tests
-  if (cache.key === ids && Date.now() - cache.at < CACHE_MS) return cache.body;
+  if (cache.key === ids && (FREEZE || Date.now() - cache.at < CACHE_MS)) return cache.body;
+  const d = readDisk();
+  if (d && d.key === ids && (FREEZE || Date.now() - d.at < CACHE_MS)) { cache = d; return d.body; }
+  if (FREEZE && d) { cache = d; return d.body; }   // frozen: use whatever was saved
   const [m, t] = await Promise.allSettled([get("metar", ids), get("taf", ids)]);
   if (m.status === "rejected" && t.status === "rejected") throw m.reason;
   const body = [m, t].map(x => x.status === "fulfilled" ? x.value.trim() : "").join("\n\n") + "\n";
   cache = { key: ids, at: Date.now(), body };
+  fs.mkdirSync(path.dirname(WX_DISK), { recursive: true }); fs.writeFileSync(WX_DISK, JSON.stringify(cache));
+  console.log("weather fetched from aviationweather.gov");
   return body;
 }
 const getWx = async () => { const text = await wx(IDS); return { text, WX: core.parseWx(text, Date.now()) }; };
@@ -54,7 +64,7 @@ http.createServer(async (req, res) => {
       const ids = (u.searchParams.get("ids") || "").toUpperCase().replace(/[^A-Z0-9,]/g, "");
       if (!ids) { res.writeHead(400); return res.end("ids required"); }
       const body = await wx(ids);
-      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "X-Wx-Fetched": String(cache.at || ""), "X-Wx-Frozen": FREEZE ? "1" : "0" });
       return res.end(body);
     }
     if (u.pathname === "/api/agent" && req.method === "GET") return json(res, 200, { enabled: HAS_KEY });
@@ -85,4 +95,4 @@ http.createServer(async (req, res) => {
     console.error(e.message);
     json(res, 502, { error: e.message });
   }
-}).listen(PORT, () => console.log(`IFR planner: http://localhost:${PORT}  (agent ${HAS_KEY ? "on" : "off: no API key"}, minimums ${fs.existsSync(MINS) ? "loaded" : "not extracted"})`));
+}).listen(PORT, () => console.log(`IFR planner: http://localhost:${PORT}  (weather ${FREEZE ? "FROZEN (cached copy)" : "live, cached 5 min"}, agent ${HAS_KEY ? "on" : "off: no API key"}, minimums ${fs.existsSync(MINS) ? "loaded" : "not extracted"})`));

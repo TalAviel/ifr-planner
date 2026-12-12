@@ -58,15 +58,15 @@ Rarely changed settings live in a drawer:
 ## Data
 
 - Approaches: FAA d-TPP metafile, cycle 2612 (26 Nov – 24 Dec 2026). Civil airports within ~125 nm of KEDC.
-- Airport positions: OurAirports.
+- Airports and runways: FAA NASR 28-day subscription, cycle 2026-11-26 (position, elevation, tower type, runway ends with coordinates, true headings, TDZE; closed runways removed, e.g. KEDC 16/34 "CLSD INDEFLY."). Subset kept in `data/nasr.txt`. Refresh: `npm run nasr -- --download YYYY-MM-DD`. Airport names: OurAirports.
 - Weather: aviationweather.gov Data API (`/api/data/metar`, `/api/data/taf`, raw). The server caches results for 5 minutes.
 - Minimums: extracted by Claude from FAA d-TPP plate PDFs on demand (only plates a route needs), cached in `data/minimums.json` for the 28-day chart cycle. Bulk run: `npm run extract`. Validated and evaluated as above. Verify on the chart before flight.
 
 ## Limits
 
-- No wind (zero wind assumed).
+- No wind aloft (zero wind enroute). Surface wind at ETA picks the likely runway in the airport card.
 - IMC estimate is rough: cloud bases vs cruise altitude; tops unknown.
 - Icing / convection (SIGMET, G-AIRMET, PIREP) not yet in go/no-go.
 - Not for navigation. Check current charts, NOTAMs and weather.
 
-See [TODO.md](TODO.md).
+See [TODO.md](TODO.md), [plan: runway → approach → time](docs/plan-approach-time.md), [plan: real-world map](docs/plan-map.md).
