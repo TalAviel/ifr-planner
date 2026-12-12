@@ -131,6 +131,8 @@ test("CIFP: names map to coded procedures; KEDC RNAV 13 path lengths", () => {
   core.initCifp(require("../data/cifp.json"));
   assert.deepStrictEqual(core.cifpIds("RNAV (GPS) Y RWY 18L"), ["R18LY", "P18LY"]);
   assert.deepStrictEqual(core.cifpIds("LOC BC RWY 17"), ["B17"]);
+  assert.ok(core.cifpIds("RNAV (GPS) Y RWY 04").includes("R04-Y"));
+  assert.ok(core.cifpFor(core.findAirport("KSAT"), "RNAV (GPS) Y RWY 04", "RNAV"), "KSAT R04-Y found");
   assert.strictEqual(core.cifpIds("VOR-A")[0], "VOR-A");
   const edc = core.findAirport("KEDC"), o = { profile: core.DEFAULTS.profile, apMode: "vectors", missedMode: "published" };
   const ap = core.approachPath(edc, { n: "RNAV (GPS) RWY 13", t: "RNAV" }, o, edc);
@@ -168,4 +170,10 @@ test("CIFP extract: ARINC 424 records -> transitions, final, missed", () => {
   assert.deepStrictEqual(p.f.map(l => l[0] + ":" + l[4]), ["FESIS:I", "IKOXE:F", "JIDKI:", "RW13:M"], "LPV continuation record skipped");
   assert.deepStrictEqual(p.m.map(l => l[1]), ["CA", "DF", "HM"]);
   assert.strictEqual(p.m[0][5], 870); assert.strictEqual(p.m[0][6], 126.4); assert.strictEqual(p.m[2][7], 4);
+});
+
+test("CIFP compact form round-trips", () => {
+  const { encode, decode } = require("../scripts/cifp.js"), d = require("../data/cifp.json");
+  const sub = { KEDC: d.procs.KEDC, KAUS: d.procs.KAUS };
+  assert.deepStrictEqual(decode(encode(sub)), sub);
 });

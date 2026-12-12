@@ -61,7 +61,7 @@ Rarely changed settings live in a drawer:
 
 - Approaches: FAA d-TPP metafile, cycle 2612 (26 Nov – 24 Dec 2026). Civil airports within ~125 nm of KEDC.
 - Airports and runways: FAA NASR 28-day subscription, cycle 2026-11-26 (position, elevation, tower type, runway ends with coordinates, true headings, TDZE; closed runways removed, e.g. KEDC 16/34 "CLSD INDEFLY."). Subset kept in `data/nasr.txt`. Refresh: `npm run nasr -- --download YYYY-MM-DD`. Airport names: OurAirports.
-- Approach paths: FAA CIFP cycle 261126. A 13-airport sample is in `data/cifp.json`; get all airports with `npm run cifp -- --download 261126`.
+- Approach paths: FAA CIFP cycle 261126. All 29 airports within 75 nm of KEDC are in `data/cifp.json` (RNAV (RNP) left out). Get every airport with `npm run cifp -- --download 261126`.
 - Charts: FAA Aeronautical Information Services tile services (`IFR_AreaLow`, `VFR_Sectional`). View only.
 - Weather: aviationweather.gov Data API (`/api/data/metar`, `/api/data/taf`, raw). The server caches results for 5 minutes.
 - Minimums: extracted by Claude from FAA d-TPP plate PDFs on demand (only plates a route needs), cached in `data/minimums.json` for the 28-day chart cycle. Bulk run: `npm run extract`. Validated and evaluated as above. Verify on the chart before flight.

@@ -197,7 +197,8 @@
     const circ = name.match(/-([A-Z])$/);
     if (!rw && circ) return [name.replace(/ /g, "").slice(0, 5), "VOR-" + circ[1], "VDM-" + circ[1], "RNV-" + circ[1], "NDB-" + circ[1], "GPS-" + circ[1]];
     if (!rw) return [];
-    const k = t => t.map(x => x + rw + sfx);
+    // Letter suffix on a runway without L/R/C is written with a dash: "RNAV (GPS) Y RWY 04" -> "R04-Y".
+    const k = t => t.flatMap(x => sfx && !/[LRC]$/.test(rw) ? [x + rw + sfx, x + rw + "-" + sfx] : [x + rw + sfx]);
     if (/^RNAV \(RNP\)/.test(name)) return k(["H"]);
     if (/^RNAV \(GPS\)|^GPS/.test(name)) return k(["R", "P"]);
     if (/^ILS/.test(name)) return k(["I", "L"]);

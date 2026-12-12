@@ -2,7 +2,7 @@
 
 ## High priority
 
-- Run `npm run cifp -- --download 261126` to get approach paths for all airports (only a 13-airport sample is checked in).
+- Approach paths cover the 29 airports within 75 nm of KEDC. For more, run `npm run cifp -- --download 261126` (writes all 71). Not in CIFP: KCLL ILS 35, KHYI ILS 13, KBAZ VOR/DME-A (fixed time).
 - Approach plates on the map: plates are GeoPDFs but the geo-reference covers the whole page, so the plan view must be found and cropped; needs a PDF renderer (pdf.js) and a server proxy (aeronav has no CORS). See docs/plan-map.md.
 - Calibrate approach timing against more real flights (model: 141 min vs 150 flown for KEDC > KCLL > T74 > KEDC).
 

@@ -61,10 +61,50 @@ function extract(lines, airports) {
   return out;
 }
 
+// Compact text form (about half the JSON size; used to move data between machines by hand):
+// "@APT", "=FIX lat lon" (per airport), "#ID RT" or "#ID RT =OTHER" (identical legs), then "t NAME legs" / "f legs" / "m legs".
+// Leg = fix,pt,role,alt,crs,nm,min (trailing empties dropped), legs separated by spaces, coordinates from the fix table.
+function encode(PR) {
+  const out = [];
+  for (const a in PR) {
+    const P = PR[a], fx = {};
+    for (const L of Object.values(P).flatMap(p => [...Object.values(p.t).flat(), ...p.f, ...p.m])) {
+      if (!L[0] || L[2] == null) continue; const c = fx[L[0]];
+      if (c && (c[0] !== L[2] || c[1] !== L[3])) throw new Error("fix name collision " + a + " " + L[0]);
+      fx[L[0]] = [L[2], L[3]];
+    }
+    out.push("@" + a); for (const k in fx) out.push(`=${k} ${fx[k][0]} ${fx[k][1]}`);
+    const seen = {}, lg = L => { const t = [L[0], L[1], L[4] ?? "", L[5] ?? "", L[6] ?? "", L[7] ?? "", L[8] ?? ""]; while (t.length > 3 && t[t.length - 1] === "") t.pop(); return t.join(","); };
+    for (const id in P) {
+      const p = P[id], body = JSON.stringify({ t: p.t, f: p.f, m: p.m });
+      if (seen[body]) { out.push(`#${id} ${p.rt} =${seen[body]}`); continue; }
+      seen[body] = id; out.push(`#${id} ${p.rt}`);
+      for (const tr in p.t) out.push(`t ${tr} ` + p.t[tr].map(lg).join(" "));
+      out.push("f " + p.f.map(lg).join(" ")); out.push("m " + p.m.map(lg).join(" "));
+    }
+  }
+  return out.join("\n") + "\n";
+}
+function decode(txt) {
+  const R = {}; let A, fx, P;
+  const leg = s => { const t = s.split(","), c = t[0] ? fx[t[0]] : null, L = [t[0], t[1], c ? c[0] : null, c ? c[1] : null, t[2] || ""];
+    L.push(...[3, 4, 5, 6].map(i => t[i] === undefined || t[i] === "" ? null : +t[i])); while (L.length > 2 && L[L.length - 1] == null) L.pop(); return L; };
+  for (const line of txt.split("\n")) {
+    if (!line) continue; const c = line[0], r = line.slice(1);
+    if (c === "@") { A = r; R[A] = {}; fx = {}; }
+    else if (c === "=") { const [k, la, lo] = r.split(" "); fx[k] = [+la, +lo]; }
+    else if (c === "#") { const [id, rt, ref] = r.split(" "); if (ref) { R[A][id] = JSON.parse(JSON.stringify(Object.assign({}, R[A][ref.slice(1)], { rt }))); P = null; } else P = R[A][id] = { rt, t: {}, f: [], m: [] }; }
+    else if (c === "t") { const [, tr, ...ls] = line.split(" "); P.t[tr] = ls.map(leg); }
+    else if (c === "f") P.f = line.slice(2).split(" ").filter(Boolean).map(leg);
+    else if (c === "m") P.m = line.slice(2).split(" ").filter(Boolean).map(leg);
+  }
+  return R;
+}
+
 // Leg: [fix, pathTerm, lat, lon, role(A IAF, B IF/IAF, I IF, F FAF, M MAP), alt ft, course deg, dist nm, time min]
 const LEG = ["fix", "pt", "lat", "lon", "role", "alt", "crs", "nm", "min"];
 
-if (typeof module !== "undefined") module.exports = { extract, LEG };
+if (typeof module !== "undefined") module.exports = { extract, encode, decode, LEG };
 
 if (typeof require !== "undefined" && require.main === module) (async () => {
   const fs = require("fs"), path = require("path"), zlib = require("zlib"), { unzip } = require("./nasr.js"), { cifpIds } = require("../core.js");
