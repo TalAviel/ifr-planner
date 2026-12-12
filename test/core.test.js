@@ -126,3 +126,46 @@ test("NASR: closed runways dropped, headings from thresholds", () => {
   assert.ok(!closedFor([{ REMARK: "WEST 1240 FT CLSD, 1763 FT RMNG." }]));
   for (const a of require("../data/airports.json")) for (const n of a.iaps) { const m = n.match(/RWY (\d{1,2}[LRC]?)/); if (m) assert.ok(a.rwys.some(r => r.ends.some(e => e.replace(/^0/, "") === m[1].replace(/^0/, ""))), a.id + " " + n); }
 });
+
+test("CIFP: names map to coded procedures; KEDC RNAV 13 path lengths", () => {
+  core.initCifp(require("../data/cifp.json"));
+  assert.deepStrictEqual(core.cifpIds("RNAV (GPS) Y RWY 18L"), ["R18LY", "P18LY"]);
+  assert.deepStrictEqual(core.cifpIds("LOC BC RWY 17"), ["B17"]);
+  assert.strictEqual(core.cifpIds("VOR-A")[0], "VOR-A");
+  const edc = core.findAirport("KEDC"), o = { profile: core.DEFAULTS.profile, apMode: "vectors", missedMode: "published" };
+  const ap = core.approachPath(edc, { n: "RNAV (GPS) RWY 13", t: "RNAV" }, o, edc);
+  assert.strictEqual(ap.src, "CIFP");
+  assert.ok(Math.abs(ap.inNm - 7.9) < 0.2, "3 nm vectors + FAF IKOXE to MAP RW13 4.9 nm: " + ap.inNm);
+  assert.ok(Math.abs(ap.missNm - 11.2) < 0.2, "MAP to CIRMU: " + ap.missNm);
+  const full = core.approachPath(edc, { n: "RNAV (GPS) RWY 13", t: "RNAV" }, Object.assign({}, o, { apMode: "full" }), core.findAirport("KHYI"));
+  assert.ok(Math.abs(full.inNm - 15.9) < 0.2, "via TXAAS (nearest IAF from the south-west): " + full.inNm);
+  const cll = core.findAirport("KCLL");
+  assert.strictEqual(core.approachPath(cll, { n: "ILS OR LOC RWY 35", t: "ILS" }, o, edc).src, "fixed", "not in CIFP -> fixed time");
+});
+
+test("runway in use limits which approaches are offered", () => {
+  core.initMinimums(require("../data/minimums.json"));
+  const cll = core.findAirport("KCLL"), e = { gps: true, waas: true, loc: true, gs: true, vor: true }, o = Object.assign({}, core.DEFAULTS);
+  const list = core.usable(cll, e), w = { wd: 170, ws: 15 };
+  const opt = core.windOptions(cll, list, w, o), by = n => opt.find(u => u.n === n);
+  assert.strictEqual(by("RNAV (GPS) RWY 17").circ, false, "straight-in to the best runway");
+  const r35 = by("RNAV (GPS) RWY 35"); assert.ok(!r35 || r35.circ, "15 kt tailwind: circle or drop");
+  const edc = core.findAirport("KEDC");
+  assert.deepStrictEqual(core.windOptions(edc, core.usable(edc, e), { wd: 220, ws: 25 }, o), [], "crosswind over 15 kt on the only runway");
+});
+
+test("calibration: KEDC > KCLL > T74 > KEDC near the real 2.5 h", () => {
+  const r = core.plan({ route: ["KCLL", "T74"], depTime: Date.UTC(2026, 11, 12, 14), equipment: { gps: true, waas: true, loc: true, gs: true, vor: true },
+    approaches: ["RNAV (GPS) RWY 35", "RNAV (GPS) RWY 17", "RNAV (GPS) RWY 13"] }, {});
+  assert.ok(Math.abs(r.routes[0].tot - 150) <= 20, "block " + r.routes[0].tot.toFixed(0) + " min vs 150 flown");
+});
+
+test("CIFP extract: ARINC 424 records -> transitions, final, missed", () => {
+  const { extract } = require("../scripts/cifp.js");
+  const lines = require("fs").readFileSync(__dirname + "/fixtures/kedc-r13.arinc", "utf8").split("\n");
+  const p = extract(lines, ["KEDC"]).KEDC.R13;
+  assert.deepStrictEqual(Object.keys(p.t).sort(), ["DARTE", "TXAAS"]);
+  assert.deepStrictEqual(p.f.map(l => l[0] + ":" + l[4]), ["FESIS:I", "IKOXE:F", "JIDKI:", "RW13:M"], "LPV continuation record skipped");
+  assert.deepStrictEqual(p.m.map(l => l[1]), ["CA", "DF", "HM"]);
+  assert.strictEqual(p.m[0][5], 870); assert.strictEqual(p.m[0][6], 126.4); assert.strictEqual(p.m[2][7], 4);
+});

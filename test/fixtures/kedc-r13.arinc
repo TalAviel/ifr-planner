@@ -1,0 +1,13 @@
+SUSAP KEDCK4FR13   ADARTE 010DARTEK4EA0E       IF                                             18000                 A JS   811241008
+SUSAP KEDCK4FR13   ADARTE 020CUSATK4PC0E  A 010TF                                 + 03000          210              A-JS   811252302
+SUSAP KEDCK4FR13   ADARTE 030FESISK4PC0EE B 010TF                                 + 02500                           A JS   811262106
+SUSAP KEDCK4FR13   ATXAAS 010TXAASK4PC0E  A    IF                                             18000210              A-JS   811272302
+SUSAP KEDCK4FR13   ATXAAS 020FESISK4PC0EE B 010TF                                 + 02500                           A JS   811282302
+SUSAP KEDCK4FR13   R      010FESISK4PC0E  I    IF                                 + 02500     18000                 A JS   811291310
+SUSAP KEDCK4FR13   R      020IKOXEK4PC1E  F 010TF                                 + 02200                 RW13  K4PGA JS   811302106
+SUSAP KEDCK4FR13   R      020IKOXEK4PC2WALPV       ALNAV/VNAV ALNAV                                                   JS   811311310
+SUSAP KEDCK4FR13   R      021JIDKIK4PC0E S  031TF                                 V 0138001391        -300          A JS   811322302
+SUSAP KEDCK4FR13   R      030RW13 K4PG0GY M 031TF                                   00659             -300          A JS   811332106
+SUSAP KEDCK4FR13   R      040         0  M     CA                     1264        + 00870                           A JS   811341008
+SUSAP KEDCK4FR13   R      050CIRMUK4PC0EY   010DF                                 + 02200                           A JS   811352302
+SUSAP KEDCK4FR13   R      060CIRMUK4PC0EE  R   HM                     30650040    + 02200                           A JS   811362302

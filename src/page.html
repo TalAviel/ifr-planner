@@ -68,10 +68,21 @@ a{color:var(--blue)}
    <label>Climb TAS (kt)<input id="ctas" type="number" value="75"></label>
    <label>Descent (fpm)<input id="dr" type="number" value="500"></label>
    <label>Fuel burn (gph)<input id="gph" type="number" step="0.1" value="8.5"></label>
-   <label>Min per approach (incl. vectors + missed)<input id="apm" type="number" value="15"></label>
+   <label>Min per approach when not coded (vectors + missed)<input id="apm" type="number" value="15"></label>
    <label>Engine start → takeoff (min)<input id="taxi" type="number" value="10"></label>
    <label>Landing → shutdown (min)<input id="tin" type="number" value="5"></label>
   </div><p class="note">Placeholders — set from your POH.</p></div>
+  <div class="card"><h2>Approach timing</h2><div class="g2">
+   <label>Start of approach<select id="apmode"><option value="vectors" selected>Vectors to final</option><option value="full">Full procedure (nearest IAF)</option></select></label>
+   <label>After the missed<select id="mmode"><option value="published" selected>Published missed to the fix</option><option value="short">Climb out, then on course</option></select></label>
+   <label>Approach speed (kt)<input id="aspd" type="number" value="90"></label>
+   <label>Join final, nm outside FAF<input id="vecnm" type="number" step="0.5" value="3"></label>
+   <label>Extra for vectors / maneuvering (min)<input id="vecmin" type="number" value="4"></label>
+   <label>Circle to land (min)<input id="circmin" type="number" value="3"></label>
+   <label>Pick runway by forecast wind<select id="wrw"><option value="1" selected>Yes</option><option value="0">No</option></select></label>
+   <label>Max crosswind (kt)<input id="mxw" type="number" value="15"></label>
+   <label>Max tailwind (kt)<input id="mtw" type="number" value="5"></label>
+  </div><p class="note">Time comes from FAA coded procedures (CIFP): path from the join point (or IAF) to the missed approach point, then the published missed to its first fix (no hold). Approaches without CIFP data use the fixed time above. The last approach at home ends with a landing.</p></div>
   <div class="card"><h2>Personal minimums</h2><div class="g2">
    <label>Ceiling above approach HAT (ft)<input id="pmc" type="number" step="50" value="200"></label>
    <label>Visibility above published (sm)<input id="pmv" type="number" step="0.25" value="0.5"></label>
@@ -152,16 +163,16 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 6px;b
 <script>__CORE__</script>
 <script>
 {
-const C=IFRCore.init(__AIRPORTS__,__STATIONS__);C.initMinimums(__MINIMUMS__);const AP=C.airports,ST=C.stations,EQ=C.EQUIPMENT,cat=C.cat,nm=C.nm;
+const C=IFRCore.init(__AIRPORTS__,__STATIONS__);C.initMinimums(__MINIMUMS__);C.initCifp(__CIFP__);const AP=C.airports,ST=C.stations,EQ=C.EQUIPMENT,cat=C.cat,nm=C.nm;
 const $=id=>document.getElementById(id),R=Math.PI/180;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const FCOL={VFR:"#2e9e44",MVFR:"#2f6fdb",IFR:"#d62f2f",LIFR:"#c01fb5"};
 let HOME=C.findAirport("KEDC"),WX={},AGENT={};
 $("eq").innerHTML=EQ.map(([k,l,on])=>`<label><input type="checkbox" id="e_${k}" ${on?"checked":""}>${l}</label>`).join("");
 function setHome(){const h=C.findAirport($("org").value);if(h)HOME=h;AP.forEach(a=>{a.d=nm(HOME.lat,HOME.lon,a.lat,a.lon)});return !!h}
-function P(){const g=id=>parseFloat($(id).value)||0;return{tas:g("tas"),alt:g("alt"),cr:g("cr")||500,ctas:g("ctas")||70,dr:g("dr")||500,gph:g("gph"),apm:g("apm"),taxi:g("taxi"),tin:g("tin")}}
+function P(){const g=id=>parseFloat($(id).value)||0;return{tas:g("tas"),alt:g("alt"),cr:g("cr")||500,ctas:g("ctas")||70,dr:g("dr")||500,gph:g("gph"),apm:g("apm"),taxi:g("taxi"),tin:g("tin"),aspd:g("aspd")||90,vecNm:g("vecnm"),vecMin:g("vecmin"),circMin:g("circmin"),ptMin:3,shortMissMin:2}}
 function opts(){const e={};EQ.forEach(([k])=>e[k]=$("e_"+k).checked);const fc=parseFloat($("fc").value),fv=parseFloat($("fv").value);
- return Object.assign({home:HOME.id,depTime:new Date($("dep").value||Date.now()).getTime(),targetMin:+$("tgt").value*60,tolMin:+$("tol").value*60,napp:+$("napp").value,homeApproach:$("home").value==="1",allowRepeat:$("rep").value==="1",skipBC:$("nobc").value==="1",skipMil:$("nomil").value==="1",minFirstNm:+$("minA").value,maxNm:+$("maxnm").value||75,equipment:e,profile:P(),weights:{I:+$("wI").value,V:+$("wV").value,T:+$("wT").value,P:+$("wP").value},whatIf:{c:isNaN(fc)?null:fc,v:isNaN(fv)?null:fv},personal:{ceilMargin:+$("pmc").value||0,visMargin:+$("pmv").value||0,floorC:+$("pfc").value||0,floorV:+$("pfv").value||0}},AGENT)}
+ return Object.assign({home:HOME.id,depTime:new Date($("dep").value||Date.now()).getTime(),targetMin:+$("tgt").value*60,tolMin:+$("tol").value*60,napp:+$("napp").value,homeApproach:$("home").value==="1",allowRepeat:$("rep").value==="1",skipBC:$("nobc").value==="1",skipMil:$("nomil").value==="1",minFirstNm:+$("minA").value,maxNm:+$("maxnm").value||75,equipment:e,profile:P(),weights:{I:+$("wI").value,V:+$("wV").value,T:+$("wT").value,P:+$("wP").value},whatIf:{c:isNaN(fc)?null:fc,v:isNaN(fv)?null:fv},apMode:$("apmode").value,missedMode:$("mmode").value,windRunway:$("wrw").value==="1",maxXw:+$("mxw").value||15,maxTw:+$("mtw").value||0,personal:{ceilMargin:+$("pmc").value||0,visMargin:+$("pmv").value||0,floorC:+$("pfc").value||0,floorV:+$("pfv").value||0}},AGENT)}
 function build(){const r=C.plan(opts(),WX);r.e=r.opts.equipment;r.napp=r.opts.napp;return r}
 function rawFor(id){const r=C.rawFor($("wx").value,id);return{m:r.metar,t:r.taf||""}}
 const badge=st=>st?`<span class="go ${st.replace(/[ ]/g,"")}">${st}</span>`:"";
@@ -272,21 +283,25 @@ function overlay(r,W,H){const pw=Math.min(240,(W-H/1.12)/2-12),L=$("ovL"),Rr=$("
  L.innerHTML=`<div class="oc"><b>${[HOME.id,...r.s.map(a=>a.id),HOME.id].join(" → ")}</b><br>
   ${badge(r.worst)} <span class="k">block</span> <b>${hmm(r.tot)}</b><br>
   <span class="k">dep</span> ${t0.toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit"})} · <span class="k">back</span> ${new Date(t0.getTime()+r.tot*6e4).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}<br>
-  <span class="k">enroute</span> ${hmm(r.fly)} · <span class="k">appr</span> ${hmm(r.nAp*p.apm)} · <span class="k">ground</span> ${hmm(p.taxi+p.tin)}<br>
+  <span class="k">enroute</span> ${hmm(r.fly)} · <span class="k">appr</span> ${hmm(r.apMin)} · <span class="k">ground</span> ${hmm(p.taxi+p.tin)}<br>
   ${Math.round(r.dist)} nm · ~${r.fuel.toFixed(1)} gal · ${r.kinds} kinds<br>
   <span class="k">alternate</span> ${r.alt.required==null?"unknown":r.alt.required?"<b>required</b>":"not required"} ${altHelp(r)}</div>`;
  Rr.innerHTML=r.stops.map((a,i)=>{const sw=r.stopWx[i]||{},w=sw.w,c=r.checks&&r.checks[i],fc=cat(w);
   return `<div class="oc"><b>${a.id}</b> <span class="k">${sw.t?new Date(sw.t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):""}</span> ${c?sbadge(c.status):""}<br>
    <span class="dot" style="background:${FCOL[fc]||"var(--mut)"}"></span>${w?`${fc} · ${w.c>=90000?"no ceiling":w.c+" ft"} · ${w.v??"?"} sm`:"no wx at ETA"}${w?`<br><span class="k">${esc(w.src)}</span>`:""}<br>
-   ${esc(r.ch[i].n)}${c&&c.line?`<br><span class="k">${esc(c.line)} ${esc(c.published)} · you ${esc(c.personal)}</span>`:""}</div>`}).join("")}
+   ${esc(r.ch[i].n)}${r.ch[i].circ?` · <b>circle to ${esc(r.ch[i].rwy)}</b>`:""} <span class="k">${hmm(r.aps[i].min)}${r.aps[i].src==="fixed"?" (fixed)":""}</span>${c&&c.line?`<br><span class="k">${esc(c.line)} ${esc(c.published)} · you ${esc(c.personal)}</span>`:""}</div>`}).join("")}
 $("mt").onclick=ev=>{const b=ev.target.closest("button");if(!b)return;MAPT=b.dataset.m;[...$("mt").children].forEach(x=>x.classList.toggle("on",x===b));draw()};
 const mapRO=new ResizeObserver(draw);mapRO.observe($("map"));
 function renderList(){const R1=RES.routes;
- $("v1").innerHTML=R1.length?`<p class="note">${RES.widen?`None fit ±${$("tol").value} h. Closest within +${RES.widen} min:`:`${R1.length} routes fit · ${RES.napp} approaches. Top 15:`}</p>`+R1.slice(0,15).map((r,i)=>`<div class="rt ${i===sel?"on":""}" data-i="${i}"><div><b>${HOME.id} → ${r.s.map(a=>a.id).join(" → ")} → ${HOME.id}</b> ${badge(r.worst)}<div>${r.ch.map(c=>pill(c.t)).join("")}${r.lr?'<span class="pill">250 nm · 3 kinds</span>':""}</div></div><div class="num"><b>${hm(r.tot)}</b><div class="note">${hm(r.fly)} enroute · ${hm(r.nAp*P().apm)} appr · ${hm(P().taxi+P().tin)} ground</div><div class="note">${Math.round(r.dist)} nm · ${r.wx?`lowest ceil ${r.lowC>=90000?"none":r.lowC+" ft"} · IMC ~${Math.round(r.imc)} min`:"no wx"}</div></div></div>`).join(""):`<div class="card">No route fits. Change target time, approaches, or equipment.</div>`}
+ $("v1").innerHTML=R1.length?`<p class="note">${RES.widen?`None fit ±${$("tol").value} h. Closest within +${RES.widen} min:`:`${R1.length} routes fit · ${RES.napp} approaches. Top 15:`}</p>`+R1.slice(0,15).map((r,i)=>`<div class="rt ${i===sel?"on":""}" data-i="${i}"><div><b>${HOME.id} → ${r.s.map(a=>a.id).join(" → ")} → ${HOME.id}</b> ${badge(r.worst)}<div>${r.ch.map(c=>pill(c.t)).join("")}${r.lr?'<span class="pill">250 nm · 3 kinds</span>':""}</div></div><div class="num"><b>${hm(r.tot)}</b><div class="note">${hm(r.fly)} enroute · ${hm(r.apMin)} appr · ${hm(P().taxi+P().tin)} ground</div><div class="note">${Math.round(r.dist)} nm · ${r.wx?`lowest ceil ${r.lowC>=90000?"none":r.lowC+" ft"} · IMC ~${Math.round(r.imc)} min`:"no wx"}</div></div></div>`).join(""):`<div class="card">No route fits. Change target time, approaches, or equipment.</div>`}
+// One row per approach: what is flown and where the time comes from.
+function apRow(r,i){const a=r.aps[i],ch=r.ch[i],st=r.stops[i],land=st===HOME&&i===r.stops.length-1;
+ const how=a.src==="CIFP"?`${$("apmode").value==="full"?"IAF":"vectors"} → MAP ${a.inNm.toFixed(1)} nm${land?" · land":a.missMin?` · missed ${a.missNm.toFixed(1)} nm`:""}${a.extraMin?` · +${a.extraMin} min ${ch.circ?"vectors/circle":"vectors"}`:""}`:`fixed ${P().apm} min (not in CIFP)`;
+ return `<tr><td>&nbsp;&nbsp;${pill(ch.t)} ${esc(st.id)} ${esc(ch.n)}${ch.circ?` · circle to ${esc(ch.rwy)}`:""}<br><span class="note">${how}</span></td><td class="num">${a.src==="CIFP"?(a.inNm+a.missNm).toFixed(0):""}</td><td></td><td class="num">${a.src==="CIFP"?P().aspd:""}</td><td class="num">${hm(a.min)}</td></tr>`}
 function renderSel(){const r=RES.routes[sel];if(!r){$("v2").innerHTML="";return}const p=P();
  const t0=new Date($("dep").value||Date.now());
  $("v2").innerHTML=`<div class="card"><h2>${HOME.id} → ${r.s.map(a=>a.id).join(" → ")} → ${HOME.id}</h2><p>${hm(r.tot)} block · ${Math.round(r.dist)} nm direct · ~${r.fuel.toFixed(1)} gal (no reserve) · ${r.kinds} approach kind(s)</p><p>${badge(r.worst)} Alternate: ${r.alt.required==null?"unknown":r.alt.required?"<b>required</b>":"not required"} ${altHelp(r)} <span class=\"note\">(${esc(r.alt.why)})</span>${r.lr?" · meets 250 nm / 3 kinds (direct distance — 61.65 counts airway/ATC routing)":""}</p>
- <div class="scroll"><table><tr><th>Leg</th><th class="num">nm</th><th class="num">TC°</th><th class="num">GS</th><th class="num">Time</th></tr>${r.legs.map(L=>`<tr><td>${L.A.id} → ${L.B.id}</td><td class="num">${L.d.toFixed(0)}</td><td class="num">${String(Math.round(L.c)).padStart(3,"0")}</td><td class="num">${Math.round(L.gs)}</td><td class="num">${hm(L.min)}</td></tr>`).join("")}<tr><td>Approaches ×${r.stops.length} @ ${p.apm} min</td><td></td><td></td><td></td><td class="num">${hm(r.stops.length*p.apm)}</td></tr><tr><td>Start → takeoff + landing → shutdown</td><td></td><td></td><td></td><td class="num">${hm(p.taxi+p.tin)}</td></tr><tr><th>Block</th><td></td><td></td><td></td><th class="num">${hm(r.tot)}</th></tr></table></div></div>
+ <div class="scroll"><table><tr><th>Leg</th><th class="num">nm</th><th class="num">TC°</th><th class="num">GS</th><th class="num">Time</th></tr>${r.legs.map((L,i)=>`<tr><td>${L.A.id} → ${L.B.id}</td><td class="num">${L.d.toFixed(0)}</td><td class="num">${String(Math.round(L.c)).padStart(3,"0")}</td><td class="num">${Math.round(L.gs)}</td><td class="num">${hm(L.min)}</td></tr>`+(r.aps[i]?apRow(r,i):"")).join("")}<tr><td>Start → takeoff + landing → shutdown</td><td></td><td></td><td></td><td class="num">${hm(p.taxi+p.tin)}</td></tr><tr><th>Block</th><td></td><td></td><td></td><th class="num">${hm(r.tot)}</th></tr></table></div></div>
  ${r.stops.map((a,i)=>{const w=r.stopWx[i]?.w;const all=RES.U[a.id];return`<div class="card"><h2>${a.id} · ${esc(a.name)}</h2><p class="note">${a.d.toFixed(0)} nm from ${HOME.id} · elev ${a.elev} ft · ETA ~${r.stopWx[i]?new Date(r.stopWx[i].t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"?"} · At ETA: ${w?`${cat(w)} (ceil ${w.c>=90000?"none":w.c+" ft"}, vis ${w.v??"?"} sm, ${esc(w.src)})`:"no data"}</p>
  ${wxBlock(a)}${chk(r.checks&&r.checks[i])}<p>Suggested: ${pill(r.ch[i].t)} <b>${esc(r.ch[i].n)}</b>${r.ch[i].ov?" (GPS)":""}</p>
  <p class="note">All published: ${a.iaps.map(n=>all.some(u=>u.n===n)?esc(n):`<span class="x">${esc(n)}</span>`).join(" · ")}</p>
@@ -306,7 +321,7 @@ $("v1").onclick=ev=>{const d=ev.target.closest(".rt");if(!d)return;sel=+d.datase
 $("v3").onclick=ev=>{const l=ev.target.closest("[data-ap]");if(!l)return;ev.preventDefault();AIRSEL=l.dataset.ap;draw();fillMins();$("map").scrollIntoView({behavior:"smooth",block:"center"})};
 $("map").onclick=ev=>{const g=ev.target.closest("g[data-id]");if(!g)return;AIRSEL=g.dataset.id;const i=RES.routes.findIndex(r=>r.s.some(a=>a.id===AIRSEL));if(i>=0){sel=i;renderList();renderSel()}draw();fillMins()};
 document.addEventListener("click",ev=>{if(ev.target.closest(".apx")){AIRSEL=null;draw()}});
-const ids=["org","tgt","tol","minA","maxnm","napp","rep","nobc","nomil","pmc","pmv","pfc","pfv","dep","home","tas","alt","cr","ctas","dr","gph","apm","taxi","tin","fc","fv","wI","wV","wT","wP"];
+const ids=["org","tgt","tol","minA","maxnm","napp","rep","nobc","nomil","pmc","pmv","pfc","pfv","dep","home","tas","alt","cr","ctas","dr","gph","apm","taxi","tin","apmode","mmode","aspd","vecnm","vecmin","circmin","wrw","mxw","mtw","fc","fv","wI","wV","wT","wP"];
 function save(){try{const o={};ids.forEach(i=>o[i]=$(i).value);EQ.forEach(([k])=>o["e_"+k]=$("e_"+k).checked);localStorage.setItem("ifrplan7",JSON.stringify(o))}catch(e){}}
 try{const o=JSON.parse(localStorage.getItem("ifrplan7")||"null");if(o){ids.forEach(i=>{if(o[i]!=null&&i!=="dep")$(i).value=o[i]});EQ.forEach(([k])=>{if(o["e_"+k]!=null)$("e_"+k).checked=o["e_"+k]})}}catch(e){}
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;

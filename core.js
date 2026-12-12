@@ -16,7 +16,8 @@
     home: "KEDC", depTime: null, targetMin: 120, tolMin: 30, napp: 3, homeApproach: true,
     allowRepeat: false, skipBC: true, skipMil: false, minFirstNm: 50, maxNm: 75,
     equipment: { gps: true, waas: true, vor: false, loc: true, gs: true, dme: false, adf: false },
-    profile: { tas: 105, alt: 5000, cr: 600, ctas: 75, dr: 500, gph: 8.5, apm: 15, taxi: 10, tin: 5 },
+    profile: { tas: 105, alt: 5000, cr: 600, ctas: 75, dr: 500, gph: 8.5, apm: 15, taxi: 10, tin: 5, aspd: 90, vecNm: 3, vecMin: 4, ptMin: 3, circMin: 3, shortMissMin: 2 },
+    apMode: "vectors", missedMode: "published", windRunway: true, maxXw: 15, maxTw: 5,
     weights: { I: 6, V: 6, T: 4, P: 2 },
     whatIf: { c: null, v: null },
     require: [],      // approach kinds that must appear, e.g. ["VOR","LOC"]
@@ -187,6 +188,92 @@
     return { mode: "possibly circling", list: u };
   }
 
+  // ---- coded procedures (FAA CIFP) -> approach path and time
+  let CIFP = null;
+  function initCifp(d) { CIFP = d && d.procs ? d : null; }
+  // d-TPP name ("RNAV (GPS) Y RWY 18L") -> CIFP ident candidates ("R18LY").
+  function cifpIds(name) {
+    const m = name.match(/RWY (\d{1,2}[LRC]?)/), rw = m ? m[1] : null, sfx = (name.match(/ ([W-Z]) RWY/) || [])[1] || "";
+    const circ = name.match(/-([A-Z])$/);
+    if (!rw && circ) return [name.replace(/ /g, "").slice(0, 5), "VOR-" + circ[1], "VDM-" + circ[1], "RNV-" + circ[1], "NDB-" + circ[1], "GPS-" + circ[1]];
+    if (!rw) return [];
+    const k = t => t.map(x => x + rw + sfx);
+    if (/^RNAV \(RNP\)/.test(name)) return k(["H"]);
+    if (/^RNAV \(GPS\)|^GPS/.test(name)) return k(["R", "P"]);
+    if (/^ILS/.test(name)) return k(["I", "L"]);
+    if (/^LOC\/DME BC|^LOC BC/.test(name)) return k(["B"]);
+    if (/^LOC/.test(name)) return k(["L", "X"]);
+    if (/^LDA/.test(name)) return k(["X"]);
+    if (/^VOR\/DME/.test(name)) return k(["D", "S", "V"]);
+    if (/^VOR/.test(name)) return k(["S", "V", "D"]);
+    if (/^NDB/.test(name)) return k(["N", "Q"]);
+    return [];
+  }
+  function cifpFor(a, name, kind) {
+    if (!CIFP) return null;
+    const P = CIFP.procs[a.id] || CIFP.procs[a.faa]; if (!P) return null;
+    let ids = cifpIds(name); if (kind === "LOC") ids = ids.map(i => i.replace(/^I/, "L")).concat(ids);
+    for (const i of ids) if (P[i]) return Object.assign({ id: i }, P[i]);
+    return null;
+  }
+  const lpt = L => L && L[2] != null ? { lat: L[2], lon: L[3], fix: L[0], pt: L[1], role: L[4] || "", alt: L[5] ?? null } : null;
+  const plen = pts => pts.reduce((s, q, i) => i ? s + nm(pts[i - 1].lat, pts[i - 1].lon, q.lat, q.lon) : 0, 0);
+  const dedupe = pts => pts.filter((q, i) => !i || q.lat !== pts[i - 1].lat || q.lon !== pts[i - 1].lon);
+  // Path and time for one approach. mode "vectors": join final vecNm outside the FAF; "full": nearest transition.
+  // Missed "published": fly the missed legs up to the holding fix (no hold); "short": climb out, then on course.
+  function approachPath(a, u, o, from) {
+    const p = o.profile, P = cifpFor(a, u.n, u.t), here = { lat: a.lat, lon: a.lon, elev: a.elev, id: a.id };
+    const circ = u.circ ? p.circMin : 0;
+    const fixed = () => ({ src: "fixed", min: p.apm + circ, inMin: p.apm, missMin: 0, extraMin: circ, start: here, end: here, pts: [], mpts: [] });
+    if (!P) return fixed();
+    const fin = P.f.map(lpt).filter(Boolean), iF = fin.findIndex(x => x.role === "F"), iM = fin.findIndex(x => x.role === "M");
+    if (iM < 1) return fixed();
+    let path, extra = circ;
+    if (o.apMode === "full" && Object.keys(P.t).length) {
+      const tr = Object.values(P.t).map(ls => ls.map(lpt).filter(Boolean)).filter(x => x.length)
+        .sort((x, y) => nm(from.lat, from.lon, x[0].lat, x[0].lon) - nm(from.lat, from.lon, y[0].lat, y[0].lon))[0];
+      const raw = Object.values(P.t).find(ls => ls.map(lpt).filter(Boolean)[0] === tr[0]) || [];
+      if ([...P.f, ...Object.values(P.t).flat()].some(L => (L[1] === "PI" || L[1] === "HF") && tr.some(q => q.fix === L[0]))) extra += p.ptMin;
+      path = dedupe([...tr, ...fin.slice(0, iM + 1)]);
+    } else {
+      const F = fin[iF >= 0 ? iF : 0], prev = fin[(iF >= 0 ? iF : 0) - 1], M = fin[iM];
+      const ref = prev || { lat: 2 * F.lat - M.lat, lon: 2 * F.lon - M.lon }, d = nm(F.lat, F.lon, ref.lat, ref.lon) || 1, k = Math.min(1, p.vecNm / d);
+      const join = { lat: F.lat + (ref.lat - F.lat) * k, lon: F.lon + (ref.lon - F.lon) * k, fix: "vectors", alt: F.alt, role: "" };
+      path = dedupe([join, ...fin.slice(iF >= 0 ? iF : 0, iM + 1)]); extra += p.vecMin;
+    }
+    const M = fin[iM], inNm = plen(path), inMin = inNm / p.aspd * 60;
+    let mpts = [M], missMin;
+    if (o.missedMode === "land") missMin = 0;   // last approach at home: full stop
+    else if (o.missedMode === "short") missMin = p.shortMissMin;
+    else { mpts = dedupe([M, ...P.m.filter(L => L[1] !== "HM").map(lpt).filter(Boolean)]); missMin = plen(mpts) / p.ctas * 60; }
+    const st = path[0], en = mpts[mpts.length - 1], alt0 = st.alt || a.elev + 2000, alt1 = (en !== M && en.alt) || a.elev + 2000;
+    return { src: "CIFP", id: P.id, min: extra + inMin + missMin, inMin, missMin, extraMin: extra, inNm, missNm: plen(mpts),
+      start: { lat: st.lat, lon: st.lon, elev: alt0 - 1500, id: `${a.id} ${st.fix === "vectors" ? "final" : st.fix}` }, end: { lat: en.lat, lon: en.lon, elev: alt1 - 1500, id: `${a.id} ${en.fix}` }, pts: path, mpts };
+  }
+  // Which approaches fit the runway in use at the ETA. Straight-in to a runway within wind limits, else circle to the best one.
+  function windOptions(a, list, w, o) {
+    if (!o.windRunway) return list.map(u => Object.assign({}, u, { circ: false }));
+    const lr = likelyRunway(a, w);
+    if (lr.status !== "likely") return list.map(u => Object.assign({}, u, { circ: !rwyOf(u.n) }));
+    const okEnd = e => e && e.head >= -o.maxTw && e.cross <= o.maxXw;
+    if (!okEnd(lr.best)) return [];   // even the best runway is outside limits
+    const out = [];
+    for (const u of list) {
+      const r = rwyOf(u.n), e = r && lr.ends.find(x => sameRwy(x.id, r));
+      if (r && okEnd(e)) out.push(Object.assign({}, u, { circ: false, rwy: e.id }));
+      else {
+        const pl = platesFor(a.id, u.n), cl = pl && pl.lines.find(l => l.kind === "CIRCLING");
+        if (pl && (!cl || cl.na)) continue;   // circling not published / not authorized
+        out.push(Object.assign({}, u, { circ: true, rwy: lr.best.id }));
+      }
+    }
+    return out;
+  }
+  function minsFor(a, ch, e) {
+    if (!ch.circ) return pickMinimums(a.id, ch.n, ch.t, e);
+    const pl = platesFor(a.id, ch.n); return pl ? pl.lines.find(l => l.kind === "CIRCLING" && !l.na && l.height != null) || null : null;
+  }
+
   // ---- performance
   function leg(A, B, p) {
     const d = nm(A.lat, A.lon, B.lat, B.lon), c = crs(A.lat, A.lon, B.lat, B.lon);
@@ -227,38 +314,52 @@
     let widenNow = 0;
     const scoreSeq = (s, filter) => {
         if (filter && o.include.some(id => !s.some(a => a.id === id))) return null;
-        const pts = [HOME, ...s, HOME], legs = []; let tot = p.taxi;
-        for (let i = 0; i < pts.length - 1; i++) { const L = leg(pts[i], pts[i + 1], p); legs.push(L); tot += L.min; }
-        const fly = tot - p.taxi; tot += o.napp * p.apm + p.tin; if (filter && Math.abs(tot - tgt) > tol + widenNow) return null;
-        if (filter && o.latestReturn && t0 + tot * 6e4 > +o.latestReturn) return null;
-        const stops = o.homeApproach ? [...s, HOME] : [...s]; let best = null;
+        const stops = o.homeApproach ? [...s, HOME] : [...s];
+        // 1. Rough ETAs (airport to airport, fixed approach time) to pick the runway in use from the forecast wind.
+        const pts0 = [HOME, ...s, HOME], eta0 = []; let ta = t0 + p.taxi * 6e4;
+        for (let i = 0; i < pts0.length - 1; i++) { ta += leg0(pts0[i], pts0[i + 1]) * 6e4; if (i < stops.length) { eta0.push(ta); ta += p.apm * 6e4; } }
+        if (filter && Math.abs((ta - t0) / 6e4 + p.tin - tgt) > tol + widenNow + 30) return null;
+        const opts = stops.map((a, i) => windOptions(a, U[a.id], wxAt(WX, a, eta0[i], o.whatIf), o).sort((x, y) => x.circ - y.circ));
+        if (opts.some(x => !x.length)) return null;
+        let best = null;
         const rec = (i, ch) => {
           if (i === stops.length) {
             const k = new Set(ch.map(x => kindKey(x.t)));
             if (o.require.some(r => !k.has(kindKey(r)))) return;
-            const sc = k.size * 10 + ch.filter(x => x.t === "ILS").length; if (!best || sc > best.sc) best = { sc, ch: [...ch], k }; return;
+            const sc = k.size * 10 + ch.filter(x => x.t === "ILS").length - ch.filter(x => x.circ).length * 2; if (!best || sc > best.sc) best = { sc, ch: [...ch], k }; return;
           }
           const seen = new Set(), usedN = new Set(ch.filter((c, j) => stops[j] === stops[i]).map(c => c.n));
-          for (const u of U[stops[i].id]) { if (usedN.has(u.n) || seen.has(u.t)) return null; seen.add(u.t); ch.push(u); rec(i + 1, ch); ch.pop(); }
+          for (const u of opts[i]) { if (usedN.has(u.n) || seen.has(u.t)) continue; seen.add(u.t); ch.push(u); rec(i + 1, ch); ch.pop(); }
         };
         rec(0, []); if (!best) return null;
-        let t = t0 + p.taxi * 6e4, imc = 0, wxN = 0; const stopWx = [];
+        // 2. Exact legs: enroute to the start of each approach, approach + missed from coded procedures (or fixed time).
+        const legs = [], aps = []; let cur = HOME, tot = p.taxi, fly = 0, apMin = 0;
+        stops.forEach((a, i) => { const land = a === HOME && i === stops.length - 1, ap = approachPath(a, best.ch[i], land ? Object.assign({}, o, { missedMode: "land" }) : o, cur), L = leg(cur, ap.start, p); legs.push(L); aps.push(ap); tot += L.min + ap.min; fly += L.min; apMin += ap.min; cur = ap.end; });
+        if (!o.homeApproach) { const L = leg(cur, HOME, p); legs.push(L); tot += L.min; fly += L.min; }
+        tot += p.tin;
+        if (filter && Math.abs(tot - tgt) > tol + widenNow) return null;
+        if (filter && o.latestReturn && t0 + tot * 6e4 > +o.latestReturn) return null;
+        let t = t0 + p.taxi * 6e4, imc = 0, wxN = 0, tHome = null; const stopWx = [];
         legs.forEach((L, i) => {
-          const wa = wxAt(WX, L.A, t, o.whatIf), tb = t + L.min * 6e4, wb = wxAt(WX, L.B, tb, o.whatIf);
+          const wa = wxAt(WX, L.A, t, o.whatIf), tb = t + L.min * 6e4, wb = wxAt(WX, i < stops.length ? stops[i] : HOME, tb, o.whatIf);
           const inC = w => w && w.c != null && w.c < 90000 && (w.c + (w.el ?? 0)) < L.alt; const f = (inC(wa) ? .5 : 0) + (inC(wb) ? .5 : 0); if (wa || wb) wxN++;
           imc += f * L.cruiseMin + (inC(wb) ? L.descMin : 0) + (inC(wa) ? L.climbMin : 0); t = tb;
-          if (i < stops.length) { const ap = wxAt(WX, L.B, t, o.whatIf); stopWx.push({ w: ap, t }); if (ap && ap.c != null && ap.c < 90000 && ap.c + (ap.el ?? 0) < p.alt) imc += p.apm * (ap.c < 1500 ? 1 : .6); t += p.apm * 6e4; }
+          if (i < stops.length) {
+            const ap = aps[i], tm = t + ap.inMin * 6e4, w = wxAt(WX, stops[i], tm, o.whatIf); stopWx.push({ w, t: tm });
+            if (w && w.c != null && w.c < 90000 && w.c + (w.el ?? 0) < p.alt) imc += ap.min * (w.c < 1500 ? 1 : .6);
+            if (stops[i] === HOME) tHome = tm; t += ap.min * 6e4;
+          }
         });
-        const checks = stops.map((a, i) => approachCheck(stopWx[i] && stopWx[i].w, pickMinimums(a.id, best.ch[i].n, best.ch[i].t, e), o.personal));
+        const checks = stops.map((a, i) => approachCheck(stopWx[i] && stopWx[i].w, minsFor(a, best.ch[i], e), o.personal));
         const worst = checks.reduce((m, c) => RANK[c.status] > RANK[m] ? c.status : m, "GO");
-        const alt = alternateCheck(WX, HOME, t0 + (fly + p.taxi + o.napp * p.apm) * 6e4, o.whatIf);
+        const alt = alternateCheck(WX, HOME, tHome || t, o.whatIf);
         const cs = stopWx.filter(x => x.w).map(x => x.w.c == null || x.w.c >= 90000 ? 0 : Math.max(0, Math.min(1, 1 - x.w.c / 5000)));
         const ceil = cs.length ? cs.reduce((a, b) => a + b, 0) / cs.length : 0;
         const lowC = Math.min(...stopWx.filter(x => x.w && x.w.c != null).map(x => x.w.c), 99999);
         const kinds = best.k.size, ils = best.ch.some(x => x.t === "ILS"), W = o.weights;
-        const sc = (worst === "NO-GO" ? -100 : worst === "MARGINAL" ? -20 : 0) + W.I * ceil * 10 + W.V * kinds * 2.5 + W.T * (1 - Math.abs(tot - tgt) / Math.max(tol, 1)) * 3 + W.P * (ils ? 3 : 0);
-        const dist = legs.reduce((x, L) => x + L.d, 0);
-        return ({ s, legs, tot, fly, nAp: o.napp, dist, fuel: tot / 60 * p.gph, ch: best.ch, stops, kinds, imc, ceil, lowC, wx: wxN > 0, stopWx, sc, lr: dist >= 250 && kinds >= 3, checks, worst, alt });
+        const sc = (worst === "NO-GO" ? -100 : worst === "MARGINAL" ? -20 : 0) + W.I * ceil * 10 + W.V * kinds * 2.5 + W.T * (1 - Math.abs(tot - tgt) / Math.max(tol, 1)) * 3 + W.P * (ils ? 3 : 0) - best.ch.filter(x => x.circ).length;
+        const dist = legs.reduce((x, L) => x + L.d, 0) + aps.reduce((x, a) => x + (a.inNm || 0) + (a.missNm || 0), 0);
+        return ({ s, legs, aps, apMin, tot, fly, nAp: o.napp, dist, fuel: tot / 60 * p.gph, ch: best.ch, stops, kinds, imc, ceil, lowC, wx: wxN > 0, stopWx, sc, lr: dist >= 250 && kinds >= 3, checks, worst, alt });
     };
     if (o.route) {   // evaluate one given route instead of searching
       const s = o.route.map(findAirport);
@@ -294,6 +395,7 @@
       block: hm(r.tot), block_min: Math.round(r.tot), enroute_min: Math.round(r.fly), distance_nm: Math.round(r.dist),
       approach_kinds: r.kinds,
       approaches: r.stops.map((a, i) => ({ airport: a.id, name: a.name, procedure: r.ch[i].n, kind: r.ch[i].t,
+        circle_to: r.ch[i].circ ? r.ch[i].rwy || null : null, approach_min: r.aps ? Math.round(r.aps[i].min) : null, timing: r.aps ? (r.aps[i].src === "CIFP" ? "FAA CIFP path" : "fixed estimate") : null,
         eta_utc: r.stopWx[i] ? new Date(r.stopWx[i].t).toISOString().slice(11, 16) + "Z" : null,
         eta_local: r.stopWx[i] ? new Date(r.stopWx[i].t).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : null,
         check: r.checks ? r.checks[i] : null,
@@ -304,7 +406,7 @@
     };
   }
 
-  const api = { init, initMinimums, runwayEnds, runwayLayout, likelyRunway, approachesFor, rwyOf, pickMinimums, approachCheck, alternateCheck, platesFor, DEFAULTS, EQUIPMENT, MIL, BC, nm, crs, variants, usable, parseWx, rawFor, wxAt, cat, leg, plan, summarize, findAirport,
+  const api = { init, initMinimums, initCifp, cifpIds, cifpFor, approachPath, windOptions, minsFor, runwayEnds, runwayLayout, likelyRunway, approachesFor, rwyOf, pickMinimums, approachCheck, alternateCheck, platesFor, DEFAULTS, EQUIPMENT, MIL, BC, nm, crs, variants, usable, parseWx, rawFor, wxAt, cat, leg, plan, summarize, findAirport,
     get airports() { return AP; }, get stations() { return ST; } };
   return api;
 });

@@ -11,6 +11,7 @@
     "extract": "node scripts/plates.js --extract",
     "eval": "node scripts/eval-minimums.js",
     "dev": "WX_FREEZE=1 node server.js",
+    "cifp": "node scripts/cifp.js",
     "nasr": "node scripts/nasr.js"
   },
   "engines": {

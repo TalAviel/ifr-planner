@@ -10,6 +10,8 @@ require("./build.js");                       // rebuild index.html (picks up dat
 const core = require("./core.js").init(require("./data/airports.json"), require("./data/stations.json"));
 const MINS = path.join(__dirname, "data", "minimums.json");
 if (fs.existsSync(MINS)) core.initMinimums(JSON.parse(fs.readFileSync(MINS, "utf8")));
+const CIFP = path.join(__dirname, "data", "cifp.json");
+if (fs.existsSync(CIFP)) core.initCifp(JSON.parse(fs.readFileSync(CIFP, "utf8")));
 const { runAgent } = require("./lib/agent");
 const plates = require("./lib/plates");
 // Extract missing minimums on demand (Claude reads the FAA plate once; cached for the chart cycle).
